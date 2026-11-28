@@ -2,7 +2,6 @@ package org.fintrax.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.model.*;
-import org.fintrax.store.StoreManager;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -11,16 +10,16 @@ import java.time.LocalDateTime;
 @Service
 public class ActivityLogger {
     private static final int MAX_LOGS = 10_000;
-    private final StoreManager store;
+    private final PersistenceService persistence;
     private long nextId = 1;
 
-    public ActivityLogger(StoreManager store) {
-        this.store = store;
+    public ActivityLogger(PersistenceService persistence) {
+        this.persistence = persistence;
         initializeNextId();
     }
 
     private void initializeNextId() {
-        nextId = store.getRoot().getActivityLogs().stream()
+        nextId = persistence.root().getActivityLogs().stream()
                 .mapToLong(ActivityLog::getId)
                 .max()
                 .orElse(0) + 1;
@@ -36,13 +35,13 @@ public class ActivityLogger {
                 .description(description)
                 .build();
 
-        store.getRoot().getActivityLogs().add(activityLog);
+        persistence.root().getActivityLogs().add(activityLog);
 
-        if (store.getRoot().getActivityLogs().size() > MAX_LOGS) {
-            store.getRoot().getActivityLogs().remove(0);
+        if (persistence.root().getActivityLogs().size() > MAX_LOGS) {
+            persistence.root().getActivityLogs().remove(0);
         }
 
-        store.store(store.getRoot().getActivityLogs());
+        persistence.save(persistence.root().getActivityLogs());
 
         log.debug("Activity: {} {} {} - {}", action, entityType, entityId, description);
     }

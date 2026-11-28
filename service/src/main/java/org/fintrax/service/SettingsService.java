@@ -2,7 +2,6 @@ package org.fintrax.service;
 
 import org.fintrax.model.AppSetting;
 import org.fintrax.store.FintraxProperties;
-import org.fintrax.store.StoreManager;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -17,11 +16,11 @@ public class SettingsService {
     public static final String DEFAULT_LANGUAGE = "en";
     public static final String DEFAULT_THEME = "light";
 
-    private final StoreManager storeManager;
+    private final PersistenceService persistence;
     private final FintraxProperties fintraxProperties;
 
-    public SettingsService(StoreManager storeManager, FintraxProperties fintraxProperties) {
-        this.storeManager = storeManager;
+    public SettingsService(PersistenceService persistence, FintraxProperties fintraxProperties) {
+        this.persistence = persistence;
         this.fintraxProperties = Objects.requireNonNull(fintraxProperties);
     }
 
@@ -74,16 +73,16 @@ public class SettingsService {
     }
 
     public String getSettingValue(String key) {
-        AppSetting setting = storeManager.getRoot().getSettings().get(key);
+        AppSetting setting = persistence.root().getSettings().get(key);
         return setting == null ? null : setting.getValue();
     }
 
     public void saveSettingValue(String key, String value) {
-        AppSetting setting = storeManager.getRoot().getSettings().computeIfAbsent(
+        AppSetting setting = persistence.root().getSettings().computeIfAbsent(
                 key, ignored -> AppSetting.builder().key(key).build());
         setting.setValue(value);
-        storeManager.store(setting);
-        storeManager.store(storeManager.getRoot().getSettings());
+        persistence.save(setting);
+        persistence.save(persistence.root().getSettings());
     }
 
     private boolean isSupportedLanguage(String language) {

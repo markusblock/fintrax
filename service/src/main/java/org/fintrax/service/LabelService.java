@@ -2,7 +2,6 @@ package org.fintrax.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.model.*;
-import org.fintrax.store.StoreManager;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -12,25 +11,25 @@ import java.util.Optional;
 @Slf4j
 @Service
 public class LabelService {
-    private final StoreManager store;
+    private final PersistenceService persistence;
     private final ActivityLogger activityLogger;
     private long nextId = 1;
 
-    public LabelService(StoreManager store, ActivityLogger activityLogger) {
-        this.store = store;
+    public LabelService(PersistenceService persistence, ActivityLogger activityLogger) {
+        this.persistence = persistence;
         this.activityLogger = activityLogger;
         initializeNextId();
     }
 
     private void initializeNextId() {
-        nextId = store.getRoot().getLabels().stream()
+        nextId = persistence.root().getLabels().stream()
                 .mapToLong(Label::getId)
                 .max()
                 .orElse(0) + 1;
     }
 
     public Label createLabel(String name, String color, String comment) {
-        boolean exists = store.getRoot().getLabels().stream()
+        boolean exists = persistence.root().getLabels().stream()
                 .anyMatch(l -> l.getName().equalsIgnoreCase(name));
         if (exists) {
             throw new IllegalArgumentException("Label with name already exists: " + name);
@@ -44,8 +43,8 @@ public class LabelService {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        store.getRoot().getLabels().add(label);
-        store.store(store.getRoot().getLabels());
+        persistence.root().getLabels().add(label);
+        persistence.save(persistence.root().getLabels());
 
         activityLogger.log(ActivityAction.CREATE, EntityType.LABEL, label.getId(),
                 "Created label: " + name);
@@ -55,20 +54,20 @@ public class LabelService {
     }
 
     public Optional<Label> getLabel(Long id) {
-        return Optional.ofNullable(store.getLabel(id));
+        return Optional.ofNullable(persistence.findLabel(id));
     }
 
     public List<Label> getAllLabels() {
-        return List.copyOf(store.getRoot().getLabels());
+        return List.copyOf(persistence.root().getLabels());
     }
 
     public Label updateLabel(Long id, String name, String color, String comment) {
-        Label label = store.getLabel(id);
+        Label label = persistence.findLabel(id);
         if (label == null) {
             throw new IllegalArgumentException("Label not found: " + id);
         }
 
-        boolean nameExists = store.getRoot().getLabels().stream()
+        boolean nameExists = persistence.root().getLabels().stream()
                 .anyMatch(l -> !l.getId().equals(id) && l.getName().equalsIgnoreCase(name));
         if (nameExists) {
             throw new IllegalArgumentException("Label with name already exists: " + name);
@@ -78,7 +77,7 @@ public class LabelService {
         label.setColor(color);
         label.setComment(comment);
 
-        store.store(label);
+        persistence.save(label);
 
         activityLogger.log(ActivityAction.UPDATE, EntityType.LABEL, id,
                 "Updated label: " + name);
@@ -88,16 +87,16 @@ public class LabelService {
     }
 
     public void deleteLabel(Long id) {
-        Label label = store.getLabel(id);
+        Label label = persistence.findLabel(id);
         if (label == null) {
             throw new IllegalArgumentException("Label not found: " + id);
         }
 
-        store.getRoot().getTransactions().forEach(t -> t.getLabelIds().remove(id));
-        store.store(store.getRoot().getTransactions());
+        persistence.root().getTransactions().forEach(t -> t.getLabelIds().remove(id));
+        persistence.save(persistence.root().getTransactions());
 
-        store.getRoot().getLabels().remove(label);
-        store.store(store.getRoot().getLabels());
+        persistence.root().getLabels().remove(label);
+        persistence.save(persistence.root().getLabels());
 
         activityLogger.log(ActivityAction.DELETE, EntityType.LABEL, id,
                 "Deleted label: " + label.getName());
@@ -106,7 +105,7 @@ public class LabelService {
     }
 
     public List<Transaction> getTransactionsWithLabel(Long labelId) {
-        return store.getRoot().getTransactions().stream()
+        return persistence.root().getTransactions().stream()
                 .filter(t -> t.getLabelIds().contains(labelId))
                 .toList();
     }

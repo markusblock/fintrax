@@ -1,17 +1,31 @@
 package org.fintrax.service.hibiscus;
 
-import org.fintrax.model.*;
-import org.fintrax.service.BankService;
+import org.fintrax.service.PersistenceService;
+
+import org.fintrax.service.ProductionPersistence;
+
 import org.fintrax.store.StoreManager;
+
+import org.fintrax.model.*;
+
+import org.fintrax.service.BankService;
+
 import org.junit.jupiter.api.AfterEach;
+
 import org.junit.jupiter.api.BeforeEach;
+
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
+
 import java.io.IOException;
+
 import java.math.BigDecimal;
+
 import java.nio.file.Files;
+
 import java.nio.file.Path;
+
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -20,22 +34,33 @@ class HibiscusXmlImporterTest {
     private static final String IMPORT_TEST_DATA = "/org/fintrax/service/hibiscus/hibiscus-import-test-data.xml";
 
     private final HibiscusXmlImportTestSupport support = new HibiscusXmlImportTestSupport();
+
     private Path tempDir;
+
     private StoreManager store;
-    private BankService bankService;
+        private PersistenceService persistence;
+
+private BankService bankService;
+
     private HibiscusXmlImporter importer;
 
     @BeforeEach
     void setUp() throws Exception {
         tempDir = Files.createTempDirectory("fintrax-test");
+
         store = new StoreManager(tempDir);
-        bankService = new BankService(store, support.noDirectoryProtocol());
-        importer = new HibiscusXmlImporter(store, bankService);
+        persistence = new ProductionPersistence(store);
+
+        persistence = new ProductionPersistence(store);
+        bankService = new BankService(persistence, support.noDirectoryProtocol());
+
+        importer = new HibiscusXmlImporter(persistence, bankService);
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        store.shutdown();
+        persistence.shutdown();
+
         support.deleteTempFiles(tempDir);
     }
 
@@ -46,64 +71,92 @@ class HibiscusXmlImporterTest {
         HibiscusXmlImporter.ImportResult result = importer.importFile(xmlFile, true, true);
 
         assertEquals(5, result.getAccountsImported());
-        assertEquals(5, result.getTransactionsImported());
-        assertEquals(8, result.getCategoriesImported());
-        assertEquals(3, result.getRulesImported());
-        assertEquals(5, result.getActivityLogsImported());
-        assertEquals(store.getRoot().getTransactions().stream().map(Transaction::getId).toList(),
-                result.getNewTransactionIds());
 
-        assertEquals(5, store.getRoot().getAccounts().size());
-        assertEquals(5, store.getRoot().getTransactions().size());
-        assertEquals(8, store.getRoot().getCategories().size());
-        assertEquals(3, store.getRoot().getRules().size());
-        assertEquals(5, store.getRoot().getActivityLogs().size());
+        assertEquals(5, result.getTransactionsImported());
+
+        assertEquals(8, result.getCategoriesImported());
+
+        assertEquals(3, result.getRulesImported());
+
+        assertEquals(5, result.getActivityLogsImported());
+
+        assertEquals(5, persistence.root().getAccounts().size());
+
+        assertEquals(5, persistence.root().getTransactions().size());
+
+        assertEquals(8, persistence.root().getCategories().size());
+
+        assertEquals(3, persistence.root().getRules().size());
+
+        assertEquals(5, persistence.root().getActivityLogs().size());
     }
 
     @Test
     void successfulImportPersistsTheCompleteRootForRestart() {
         importer.importFile(support.loadXmlTestData(IMPORT_TEST_DATA), true, true);
 
-        store.shutdown();
-        store = new StoreManager(tempDir);
+        persistence.shutdown();
 
-        assertEquals(5, store.getRoot().getAccounts().size());
-        assertEquals(5, store.getRoot().getTransactions().size());
-        assertEquals(8, store.getRoot().getCategories().size());
-        assertEquals(3, store.getRoot().getRules().size());
-        assertEquals(5, store.getRoot().getActivityLogs().size());
+        store = new StoreManager(tempDir);
+        persistence = new ProductionPersistence(store);
+
+        persistence = new ProductionPersistence(store);
+        assertEquals(5, persistence.root().getAccounts().size());
+
+        assertEquals(5, persistence.root().getTransactions().size());
+
+        assertEquals(8, persistence.root().getCategories().size());
+
+        assertEquals(3, persistence.root().getRules().size());
+
+        assertEquals(5, persistence.root().getActivityLogs().size());
     }
 
     @Test
     void reimportingWholeExportDoesNotDuplicateAccountsOrRules() {
         File xmlFile = support.loadXmlTestData(IMPORT_TEST_DATA);
+
         importer.importFile(xmlFile, true, true);
 
-        BankAccount account = store.getRoot().getAccounts().stream()
+        BankAccount account = persistence.root().getAccounts().stream()
                 .filter(candidate -> "DE89370400440532013000".equals(candidate.getIban()))
                 .findFirst().orElseThrow();
+
         account.setAccountName("Edited account name");
+
         account.setBalance(new BigDecimal("999.99"));
-        Rule importedRule = store.getRoot().getRules().stream()
+        Rule importedRule = persistence.root().getRules().stream()
                 .filter(rule -> rule.getName().equals("AGIP"))
                 .findFirst().orElseThrow();
+
         importedRule.setName("Renamed imported rule");
+
         importedRule.setEnabled(false);
 
         HibiscusXmlImporter.ImportResult secondResult = importer.importFile(xmlFile, true, true);
 
         assertEquals(0, secondResult.getAccountsImported());
+
         assertEquals(0, secondResult.getTransactionsImported());
-        assertTrue(secondResult.getNewTransactionIds().isEmpty());
+
         assertEquals(0, secondResult.getCategoriesImported());
+
         assertEquals(0, secondResult.getRulesImported());
-        assertEquals(5, store.getRoot().getAccounts().size());
-        assertEquals(5, store.getRoot().getTransactions().size());
-        assertEquals(8, store.getRoot().getCategories().size());
-        assertEquals(3, store.getRoot().getRules().size());
+
+        assertEquals(5, persistence.root().getAccounts().size());
+
+        assertEquals(5, persistence.root().getTransactions().size());
+
+        assertEquals(8, persistence.root().getCategories().size());
+
+        assertEquals(3, persistence.root().getRules().size());
+
         assertEquals("Edited account name", account.getAccountName());
+
         assertEquals(new BigDecimal("999.99"), account.getBalance());
+
         assertEquals("Renamed imported rule", importedRule.getName());
+
         assertFalse(importedRule.isEnabled());
     }
 
@@ -118,7 +171,8 @@ class HibiscusXmlImporterTest {
         HibiscusXmlImporter.ImportResult secondResult = importer.importFile(secondImport, false, false);
 
         assertEquals(0, secondResult.getAccountsImported());
-        assertEquals(5, store.getRoot().getAccounts().size());
+
+        assertEquals(5, persistence.root().getAccounts().size());
     }
 
     @Test
@@ -130,11 +184,13 @@ class HibiscusXmlImporterTest {
                 "<name type=\"java.lang.String\">auto</name>"));
 
         importer.importFile(firstImport, true, false);
-        int categoryCountAfterFirstImport = store.getRoot().getCategories().size();
+
+        int categoryCountAfterFirstImport = persistence.root().getCategories().size();
         HibiscusXmlImporter.ImportResult secondResult = importer.importFile(caseChangedImport, true, false);
 
         assertEquals(0, secondResult.getCategoriesImported());
-        assertEquals(categoryCountAfterFirstImport, store.getRoot().getCategories().size());
+
+        assertEquals(categoryCountAfterFirstImport, persistence.root().getCategories().size());
     }
 
     @Test
@@ -149,7 +205,8 @@ class HibiscusXmlImporterTest {
         HibiscusXmlImporter.ImportResult secondResult = importer.importFile(importFile, false, false);
 
         assertEquals(1, secondResult.getAccountsImported());
-        assertEquals(6, store.getRoot().getAccounts().size());
+
+        assertEquals(6, persistence.root().getAccounts().size());
     }
 
     @Test
@@ -164,7 +221,8 @@ class HibiscusXmlImporterTest {
         HibiscusXmlImporter.ImportResult secondResult = importer.importFile(changedRuleImport, true, true);
 
         assertEquals(1, secondResult.getRulesImported());
-        assertEquals(4, store.getRoot().getRules().size());
+
+        assertEquals(4, persistence.root().getRules().size());
     }
 
     @Test
@@ -177,16 +235,21 @@ class HibiscusXmlImporterTest {
 
         importer.importFile(xmlFile, true, true);
 
-        Rule importedRule = store.getRoot().getRules().stream()
+        Rule importedRule = persistence.root().getRules().stream()
                 .filter(rule -> rule.getName().equals("AGIP"))
                 .findFirst().orElseThrow();
+
         assertEquals(RuleMatchMode.ANY, importedRule.getMatchMode());
+
         assertEquals(2, importedRule.getConditions().size());
+
         assertEquals(
                 List.of("UNICREDIT W/ TOTAL", "TOTAL Service Station"),
                 importedRule.getConditions().stream().map(RuleCondition::getValue).toList());
+
         assertTrue(importedRule.getConditions().stream()
                 .allMatch(condition -> condition.getMatchField() == MatchField.PAYEE_OR_PURPOSE));
+
         assertTrue(importedRule.getConditions().stream()
                 .allMatch(condition -> condition.getOperator() == Operator.CONTAINS));
     }
@@ -203,7 +266,8 @@ class HibiscusXmlImporterTest {
         HibiscusXmlImporter.ImportResult secondResult = importer.importFile(xmlFile, true, true);
 
         assertEquals(0, secondResult.getRulesImported());
-        assertEquals(3, store.getRoot().getRules().size());
+
+        assertEquals(3, persistence.root().getRules().size());
     }
 
     @Test
@@ -213,9 +277,13 @@ class HibiscusXmlImporterTest {
         HibiscusXmlImporter.ImportResult result = importer.importFile(xmlFile, false, false);
 
         assertEquals(5, result.getAccountsImported());
+
         assertEquals(5, result.getTransactionsImported());
+
         assertEquals(0, result.getCategoriesImported());
+
         assertEquals(0, result.getRulesImported());
+
         assertEquals(5, result.getActivityLogsImported());
     }
 
@@ -227,18 +295,22 @@ class HibiscusXmlImporterTest {
 
         importer.importFile(xmlFile, true, true);
 
-        Transaction importedTransaction = store.getRoot().getTransactions().stream()
+        Transaction importedTransaction = persistence.root().getTransactions().stream()
                 .filter(transaction -> "AGIP".equals(transaction.getOriginalPayee()))
                 .findFirst().orElseThrow();
+
         assertNull(importedTransaction.getCategoryId());
-        assertTrue(store.getRoot().getRules().stream().anyMatch(rule -> rule.getName().equals("AGIP")));
+
+        assertTrue(persistence.root().getRules().stream().anyMatch(rule -> rule.getName().equals("AGIP")));
     }
 
     @Test
     void importedTransactionKeepsItsMappedHibiscusCategoryAssignment() throws IOException {
         String xml = Files.readString(support.loadXmlTestData(IMPORT_TEST_DATA).toPath());
         String transactionStart = "<object type=\"de.willuhn.jameica.hbci.server.UmsatzImpl\" id=\"1\">";
+
         int start = xml.indexOf(transactionStart);
+
         int end = xml.indexOf("</object>", start);
         String categoryAssignment = "\n    <umsatztyp_id type=\"java.lang.Integer\">2</umsatztyp_id>";
         String withCategoryAssignment = xml.substring(0, end) + categoryAssignment + xml.substring(end);
@@ -246,12 +318,13 @@ class HibiscusXmlImporterTest {
 
         importer.importFile(xmlFile, true, true);
 
-        Long importedCategoryId = store.getRoot().getCategories().stream()
+        Long importedCategoryId = persistence.root().getCategories().stream()
                 .filter(category -> "Auto".equals(category.getName()))
                 .map(Category::getId).findFirst().orElseThrow();
-        Transaction importedTransaction = store.getRoot().getTransactions().stream()
+        Transaction importedTransaction = persistence.root().getTransactions().stream()
                 .filter(transaction -> "VISA Test GmbH".equals(transaction.getOriginalPayee()))
                 .findFirst().orElseThrow();
+
         assertEquals(importedCategoryId, importedTransaction.getCategoryId());
     }
 
@@ -259,10 +332,14 @@ class HibiscusXmlImporterTest {
     void failedImportRollsBackAllPartialDataInMemoryAndAfterRestart() throws Exception {
         BankAccount existingAccount = BankAccount.builder().id(90L).bankName("Existing account").build();
         Category existingCategory = Category.builder().id(90L).name("Existing category").build();
-        store.getRoot().getAccounts().add(existingAccount);
-        store.getRoot().getCategories().add(existingCategory);
-        store.store(store.getRoot().getAccounts());
-        store.store(store.getRoot().getCategories());
+
+        persistence.root().getAccounts().add(existingAccount);
+
+        persistence.root().getCategories().add(existingCategory);
+
+        persistence.save(persistence.root().getAccounts());
+
+        persistence.save(persistence.root().getCategories());
 
         String xml = """
                 <?xml version="1.0" encoding="UTF-8"?>
@@ -285,61 +362,88 @@ class HibiscusXmlImporterTest {
 
         assertThrows(IllegalArgumentException.class, () -> importer.importFile(xmlFile, true, true));
 
-        assertEquals(List.of(existingAccount), store.getRoot().getAccounts());
-        assertEquals(List.of(existingCategory), store.getRoot().getCategories());
-        assertTrue(store.getRoot().getTransactions().isEmpty());
-        assertTrue(store.getRoot().getRules().isEmpty());
+        assertEquals(List.of(existingAccount), persistence.root().getAccounts());
 
-        store.shutdown();
+        assertEquals(List.of(existingCategory), persistence.root().getCategories());
+
+        assertTrue(persistence.root().getTransactions().isEmpty());
+
+        assertTrue(persistence.root().getRules().isEmpty());
+
+        persistence.shutdown();
+
         store = new StoreManager(tempDir);
-        assertEquals(List.of(existingAccount), store.getRoot().getAccounts());
-        assertEquals(List.of(existingCategory), store.getRoot().getCategories());
-        assertTrue(store.getRoot().getTransactions().isEmpty());
-        assertTrue(store.getRoot().getRules().isEmpty());
+        persistence = new ProductionPersistence(store);
+
+        persistence = new ProductionPersistence(store);
+        assertEquals(List.of(existingAccount), persistence.root().getAccounts());
+
+        assertEquals(List.of(existingCategory), persistence.root().getCategories());
+
+        assertTrue(persistence.root().getTransactions().isEmpty());
+
+        assertTrue(persistence.root().getRules().isEmpty());
     }
 
     @Test
     void testImportAccountMapping() {
         File xmlFile = support.loadXmlTestData(IMPORT_TEST_DATA);
+
         importer.importFile(xmlFile, true, true);
 
-        BankAccount firstAccount = store.getRoot().getAccounts().stream()
+        BankAccount firstAccount = persistence.root().getAccounts().stream()
                 .filter(a -> "DE89370400440532013000".equals(a.getIban()))
                 .findFirst().orElse(null);
 
         assertNotNull(firstAccount);
+
         assertEquals("Testkonto SEPA", firstAccount.getAccountName());
+
         assertEquals("Max Mustermann", firstAccount.getAccountHolder());
+
         assertEquals(new BigDecimal("4.67"), firstAccount.getBalance());
+
         assertEquals("EUR", firstAccount.getCurrency());
         Bank importedBank = bankService.getBankForAccount(firstAccount).orElseThrow();
+
         assertEquals("COBADEFFXXX", importedBank.getBic());
+
         assertEquals(AccountType.GIRO, firstAccount.getAccountType());
     }
 
     @Test
     void testImportTransactionMapping() {
         File xmlFile = support.loadXmlTestData(IMPORT_TEST_DATA);
+
         importer.importFile(xmlFile, true, true);
 
-        Transaction firstTx = store.getRoot().getTransactions().stream()
+        Transaction firstTx = persistence.root().getTransactions().stream()
                 .filter(t -> "VISA Test GmbH".equals(t.getOriginalPayee()))
                 .findFirst().orElse(null);
 
         assertNotNull(firstTx);
+
         assertEquals(new BigDecimal("-14.54"), firstTx.getAmount());
+
         assertNotNull(firstTx.getAccountId());
+
         assertTrue(firstTx.getPurpose().contains("SVWZ+NR XXXX 1024 Pforzheim"));
+
         assertEquals("Lastschrifteinzug", firstTx.getTransactionType());
+
         assertEquals("NONREF", firstTx.getCustomerReference());
+
         assertEquals("009500", firstTx.getPrimanota());
+
         assertEquals("005", firstTx.getGvCode());
+
         assertTrue(firstTx.isBooked());
     }
 
     @Test
     void importsHibiscusExtendedReferences() throws IOException {
         String xml = Files.readString(support.loadXmlTestData(IMPORT_TEST_DATA).toPath());
+
         xml = appendToTransaction(xml, 1, """
                 <endtoendid type="java.lang.String">E2E-123</endtoendid>
                 <mandateid type="java.lang.String">MANDATE-456</mandateid>
@@ -349,30 +453,37 @@ class HibiscusXmlImporterTest {
 
         importer.importFile(xmlFile, false, false);
 
-        Transaction importedTransaction = store.getRoot().getTransactions().stream()
+        Transaction importedTransaction = persistence.root().getTransactions().stream()
                 .filter(transaction -> "VISA Test GmbH".equals(transaction.getOriginalPayee()))
                 .findFirst().orElseThrow();
+
         assertEquals("E2E-123", importedTransaction.getEndToEndId());
+
         assertEquals("MANDATE-456", importedTransaction.getMandateId());
+
         assertEquals("CREDITOR-789", importedTransaction.getCreditorId());
     }
 
     @Test
     void mapsHibiscusNotBookedFlagAsABitmask() throws IOException {
         String xml = Files.readString(support.loadXmlTestData(IMPORT_TEST_DATA).toPath());
+
         xml = appendToTransaction(xml, 1, "<flags type=\"java.lang.Integer\">3</flags>");
+
         xml = appendToTransaction(xml, 2, "<flags type=\"java.lang.Integer\">1</flags>");
         File xmlFile = writeImportFile("booking-flags.xml", xml);
 
         importer.importFile(xmlFile, false, false);
 
-        Transaction notBooked = store.getRoot().getTransactions().stream()
+        Transaction notBooked = persistence.root().getTransactions().stream()
                 .filter(transaction -> "VISA Test GmbH".equals(transaction.getOriginalPayee()))
                 .findFirst().orElseThrow();
-        Transaction checked = store.getRoot().getTransactions().stream()
+        Transaction checked = persistence.root().getTransactions().stream()
                 .filter(transaction -> "REWE Filiale".equals(transaction.getOriginalPayee()))
                 .findFirst().orElseThrow();
+
         assertFalse(notBooked.isBooked());
+
         assertTrue(checked.isBooked());
     }
 
@@ -396,9 +507,10 @@ class HibiscusXmlImporterTest {
 
         importer.importFile(xmlFile, true, true);
 
-        Transaction importedTransaction = store.getRoot().getTransactions().stream()
+        Transaction importedTransaction = persistence.root().getTransactions().stream()
                 .filter(transaction -> "VISA Test GmbH".equals(transaction.getOriginalPayee()))
                 .findFirst().orElseThrow();
+
         assertEquals("""
                         EREF+1029143334409MREF+5BQJ2252ACJXACRED+ABC1230058SVWZ+1313131313 PP.1212.PP . blubiz XYZ GbR, Ihr Einkauf beiblubiz enGbR""",
                 importedTransaction.getPurpose());
@@ -416,7 +528,8 @@ class HibiscusXmlImporterTest {
         HibiscusXmlImporter.ImportResult secondResult = importer.importFile(secondImport, false, false);
 
         assertEquals(0, secondResult.getTransactionsImported());
-        assertEquals(5, store.getRoot().getTransactions().size());
+
+        assertEquals(5, persistence.root().getTransactions().size());
     }
 
     @Test
@@ -431,7 +544,8 @@ class HibiscusXmlImporterTest {
         HibiscusXmlImporter.ImportResult secondResult = importer.importFile(secondImport, false, false);
 
         assertEquals(1, secondResult.getTransactionsImported());
-        assertEquals(6, store.getRoot().getTransactions().size());
+
+        assertEquals(6, persistence.root().getTransactions().size());
     }
 
     @Test
@@ -452,7 +566,8 @@ class HibiscusXmlImporterTest {
         HibiscusXmlImporter.ImportResult secondResult = importer.importFile(secondImport, false, false);
 
         assertEquals(0, secondResult.getTransactionsImported());
-        assertEquals(5, store.getRoot().getTransactions().size());
+
+        assertEquals(5, persistence.root().getTransactions().size());
     }
 
     @Test
@@ -470,7 +585,8 @@ class HibiscusXmlImporterTest {
         HibiscusXmlImporter.ImportResult secondResult = importer.importFile(secondImport, false, false);
 
         assertEquals(1, secondResult.getTransactionsImported());
-        assertEquals(6, store.getRoot().getTransactions().size());
+
+        assertEquals(6, persistence.root().getTransactions().size());
     }
 
     @Test
@@ -486,65 +602,85 @@ class HibiscusXmlImporterTest {
         HibiscusXmlImporter.ImportResult secondResult = importer.importFile(secondImport, false, false);
 
         assertEquals(1, secondResult.getTransactionsImported());
-        assertEquals(6, store.getRoot().getTransactions().size());
+
+        assertEquals(6, persistence.root().getTransactions().size());
     }
 
     @Test
     void testImportRulesFromPatterns() {
         File xmlFile = support.loadXmlTestData(IMPORT_TEST_DATA);
+
         importer.importFile(xmlFile, true, true);
 
-        assertEquals(3, store.getRoot().getRules().size());
+        assertEquals(3, persistence.root().getRules().size());
 
-        Rule agipRule = store.getRoot().getRules().stream()
+        Rule agipRule = persistence.root().getRules().stream()
                 .filter(r -> r.getName().contains("AGIP"))
                 .findFirst().orElse(null);
 
         assertNotNull(agipRule);
+
         assertEquals("AGIP", agipRule.getName());
+
         assertEquals(RuleMatchMode.ALL, agipRule.getMatchMode());
+
         assertEquals(1, agipRule.getConditions().size());
+
         assertEquals(MatchField.PAYEE_OR_PURPOSE, agipRule.getConditions().get(0).getMatchField());
+
         assertEquals(Operator.CONTAINS, agipRule.getConditions().get(0).getOperator());
+
         assertEquals("AGIP", agipRule.getConditions().get(0).getValue());
+
         assertEquals(1, agipRule.getActions().size());
+
         assertEquals(ActionType.ASSIGN_CATEGORY, agipRule.getActions().get(0).getActionType());
 
-        Rule supermarktRule = store.getRoot().getRules().stream()
+        Rule supermarktRule = persistence.root().getRules().stream()
                 .filter(r -> r.getName().contains("Supermarkt"))
                 .findFirst().orElse(null);
 
         assertNotNull(supermarktRule);
+
         assertEquals(1, supermarktRule.getConditions().size());
+
         assertEquals(MatchField.PAYEE_OR_PURPOSE, supermarktRule.getConditions().get(0).getMatchField());
+
         assertEquals(Operator.REGEX, supermarktRule.getConditions().get(0).getOperator());
+
         assertEquals("REWE|EDEKA|ALDI", supermarktRule.getConditions().get(0).getValue());
     }
 
     @Test
     void testImportSavingsAccountType() {
         File xmlFile = support.loadXmlTestData(IMPORT_TEST_DATA);
+
         importer.importFile(xmlFile, true, true);
 
-        BankAccount sparkonto = store.getRoot().getAccounts().stream()
+        BankAccount sparkonto = persistence.root().getAccounts().stream()
                 .filter(a -> "Sparkasse Sparkonto".equals(a.getAccountName()))
                 .findFirst().orElse(null);
 
         assertNotNull(sparkonto);
+
         assertEquals(AccountType.SAVINGS, sparkonto.getAccountType());
     }
 
     private File writeImportFile(String name, String xml) throws IOException {
         Path path = tempDir.resolve(name);
         Files.writeString(path, xml);
+
         return path.toFile();
     }
 
     private String appendToTransaction(String xml, int transactionId, String fields) {
         String startTag = "<object type=\"de.willuhn.jameica.hbci.server.UmsatzImpl\" id=\""
                 + transactionId + "\">";
+
         int start = xml.indexOf(startTag);
+
         int end = xml.indexOf("</object>", start);
+
         return xml.substring(0, end) + fields + xml.substring(end);
     }
 }

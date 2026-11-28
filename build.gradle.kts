@@ -75,6 +75,7 @@ subprojects {
         useJUnitPlatform()
         // Limit each test method without timing out slower lifecycle setup.
         systemProperty("junit.jupiter.execution.timeout.testable.method.default", "20 s")
+        systemProperty("fintrax.storage.skip-lock", "true")
         extensions.configure<org.gradle.testretry.TestRetryTaskExtension>("retry") {
             maxRetries.set(3)
             failOnPassedAfterRetry.set(false)

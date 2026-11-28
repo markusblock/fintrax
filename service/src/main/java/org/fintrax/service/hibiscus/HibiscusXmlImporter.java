@@ -4,8 +4,8 @@ import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.model.*;
 import org.fintrax.service.BankService;
+import org.fintrax.service.PersistenceService;
 import org.fintrax.store.DataRoot;
-import org.fintrax.store.StoreManager;
 import org.springframework.stereotype.Service;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -38,23 +38,23 @@ public class HibiscusXmlImporter {
     private static final DateTimeFormatter DATE_TIME_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy[ HH:mm:ss]");
 
-    private final StoreManager storeManager;
+    private final PersistenceService persistence;
     private final BankService bankService;
 
-    public HibiscusXmlImporter(StoreManager storeManager, BankService bankService) {
-        this.storeManager = storeManager;
+    public HibiscusXmlImporter(PersistenceService persistence, BankService bankService) {
+        this.persistence = persistence;
         this.bankService = bankService;
     }
 
     public ImportResult importFile(File xmlFile, boolean importCategories, boolean importRules) {
-        DataRoot root = storeManager.getRoot();
+        DataRoot root = persistence.root();
         ImportSnapshot snapshot = ImportSnapshot.capture(root);
         try {
             return importFileInternal(xmlFile, importCategories, importRules);
         } catch (RuntimeException | Error failure) {
             snapshot.restore(root);
             try {
-                snapshot.persist(root, storeManager);
+                snapshot.persist(root, persistence);
             } catch (RuntimeException | Error rollbackFailure) {
                 failure.addSuppressed(rollbackFailure);
             }
@@ -99,9 +99,8 @@ public class HibiscusXmlImporter {
                 }
             }
 
-            DataRoot root = storeManager.getRoot();
+            DataRoot root = persistence.root();
             int transactionsCreated = 0;
-            List<Long> newTransactionIds = new ArrayList<>();
             int categoriesCreated = 0;
             int rulesCreated = 0;
             int activitiesCreated = 0;
@@ -233,7 +232,6 @@ public class HibiscusXmlImporter {
                             .updatedAt(LocalDateTime.now())
                             .build();
                     root.getTransactions().add(tx);
-                    newTransactionIds.add(newId);
                     importedTransactionFingerprints.add(fingerprint);
                     if (checksum == null) {
                         importedTransactionsWithoutChecksum.add(fingerprint);
@@ -313,16 +311,16 @@ public class HibiscusXmlImporter {
                 activitiesCreated++;
             }
 
-            storeManager.store(root.getBanks());
-            storeManager.store(root.getAccounts());
-            storeManager.store(root.getTransactions());
-            storeManager.store(root.getCategories());
-            storeManager.store(root.getRules());
-            storeManager.store(root.getActivityLogs());
+            persistence.save(root.getBanks());
+            persistence.save(root.getAccounts());
+            persistence.save(root.getTransactions());
+            persistence.save(root.getCategories());
+            persistence.save(root.getRules());
+            persistence.save(root.getActivityLogs());
 
             ImportResult result = new ImportResult(
                     accountsCreated, transactionsCreated, categoriesCreated,
-                    rulesCreated, activitiesCreated, newTransactionIds);
+                    rulesCreated, activitiesCreated);
             log.info("Import complete: {}", result);
             return result;
 
@@ -384,7 +382,7 @@ public class HibiscusXmlImporter {
             CategoryImport hibiscusCategory,
             Long parentFintraxId,
             DataRoot root) {
-        
+
         return findExistingFintraxCategory(root, hibiscusCategory.name, parentFintraxId).isPresent();
     }
 
@@ -473,7 +471,7 @@ public class HibiscusXmlImporter {
     private record TransactionChecksum(String accountIdentity, String checksum) {}
 
     private boolean parseKonto(Element elem, int hibiscusId, Map<Integer, Long> accountIdMap) {
-        DataRoot root = storeManager.getRoot();
+        DataRoot root = persistence.root();
 
         String bezeichnung = getChildText(elem, "bezeichnung");
         String iban = getChildText(elem, "iban");
@@ -676,22 +674,14 @@ public class HibiscusXmlImporter {
         private final int categoriesImported;
         private final int rulesImported;
         private final int activityLogsImported;
-        private final List<Long> newTransactionIds;
 
         public ImportResult(int accountsImported, int transactionsImported, int categoriesImported,
                             int rulesImported, int activityLogsImported) {
-            this(accountsImported, transactionsImported, categoriesImported, rulesImported,
-                    activityLogsImported, List.of());
-        }
-
-        public ImportResult(int accountsImported, int transactionsImported, int categoriesImported,
-                            int rulesImported, int activityLogsImported, List<Long> newTransactionIds) {
             this.accountsImported = accountsImported;
             this.transactionsImported = transactionsImported;
             this.categoriesImported = categoriesImported;
             this.rulesImported = rulesImported;
             this.activityLogsImported = activityLogsImported;
-            this.newTransactionIds = List.copyOf(newTransactionIds);
         }
 
         @Override
@@ -758,13 +748,13 @@ public class HibiscusXmlImporter {
             root.getActivityLogs().addAll(activityLogs);
         }
 
-        private void persist(DataRoot root, StoreManager storeManager) {
-            storeManager.store(root.getBanks());
-            storeManager.store(root.getAccounts());
-            storeManager.store(root.getTransactions());
-            storeManager.store(root.getCategories());
-            storeManager.store(root.getRules());
-            storeManager.store(root.getActivityLogs());
+        private void persist(DataRoot root, PersistenceService persistence) {
+            persistence.save(root.getBanks());
+            persistence.save(root.getAccounts());
+            persistence.save(root.getTransactions());
+            persistence.save(root.getCategories());
+            persistence.save(root.getRules());
+            persistence.save(root.getActivityLogs());
         }
     }
 

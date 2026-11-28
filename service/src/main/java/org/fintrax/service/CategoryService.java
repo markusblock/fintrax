@@ -2,7 +2,6 @@ package org.fintrax.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.model.*;
-import org.fintrax.store.StoreManager;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -17,18 +16,18 @@ import java.util.stream.Collectors;
 @Service
 public class CategoryService {
     private static final int MAX_DEPTH = 5;
-    private final StoreManager store;
+    private final PersistenceService persistence;
     private final ActivityLogger activityLogger;
     private long nextId = 1;
 
-    public CategoryService(StoreManager store, ActivityLogger activityLogger) {
-        this.store = store;
+    public CategoryService(PersistenceService persistence, ActivityLogger activityLogger) {
+        this.persistence = persistence;
         this.activityLogger = activityLogger;
         initializeNextId();
     }
 
     private void initializeNextId() {
-        nextId = store.getRoot().getCategories().stream()
+        nextId = persistence.root().getCategories().stream()
                 .mapToLong(Category::getId)
                 .max()
                 .orElse(0) + 1;
@@ -55,8 +54,8 @@ public class CategoryService {
                 .updatedAt(LocalDateTime.now())
                 .build();
 
-        store.getRoot().getCategories().add(category);
-        store.store(store.getRoot().getCategories());
+        persistence.root().getCategories().add(category);
+        persistence.save(persistence.root().getCategories());
 
         activityLogger.log(ActivityAction.CREATE, EntityType.CATEGORY, category.getId(),
                 "Created category: " + name);
@@ -66,7 +65,7 @@ public class CategoryService {
     }
 
     private boolean hasSiblingWithName(String name, Long parentId, Long exceptId) {
-        return store.getRoot().getCategories().stream()
+        return persistence.root().getCategories().stream()
                 .anyMatch(c -> !Objects.equals(c.getId(), exceptId)
                         && c.getName().equalsIgnoreCase(name) && Objects.equals(parentId, c.getParentId()));
     }
@@ -76,7 +75,7 @@ public class CategoryService {
         Long currentId = parentId;
 
         while (currentId != null) {
-            Category parent = store.getCategory(currentId);
+            Category parent = persistence.findCategory(currentId);
             if (parent == null) break;
             depth++;
             currentId = parent.getParentId();
@@ -86,27 +85,27 @@ public class CategoryService {
     }
 
     public Optional<Category> getCategory(Long id) {
-        return Optional.ofNullable(store.getCategory(id));
+        return Optional.ofNullable(persistence.findCategory(id));
     }
 
     public List<Category> getAllCategories() {
-        return List.copyOf(store.getRoot().getCategories());
+        return List.copyOf(persistence.root().getCategories());
     }
 
     public List<Category> getRootCategories() {
-        return store.getRoot().getCategories().stream()
+        return persistence.root().getCategories().stream()
                 .filter(c -> c.getParentId() == null)
                 .toList();
     }
 
     public List<Category> getChildCategories(Long parentId) {
-        return store.getRoot().getCategories().stream()
+        return persistence.root().getCategories().stream()
                 .filter(c -> parentId.equals(c.getParentId()))
                 .toList();
     }
 
     public Category updateCategory(Long id, String name, String comment) {
-        Category category = store.getCategory(id);
+        Category category = persistence.findCategory(id);
         if (category == null) {
             throw new IllegalArgumentException("Category not found: " + id);
         }
@@ -115,7 +114,7 @@ public class CategoryService {
     }
 
     public Category updateCategory(Long id, String name, Long parentId, String comment) {
-        Category category = store.getCategory(id);
+        Category category = persistence.findCategory(id);
         if (category == null) {
             throw new IllegalArgumentException("Category not found: " + id);
         }
@@ -135,7 +134,7 @@ public class CategoryService {
         category.setComment(comment);
         category.setUpdatedAt(LocalDateTime.now());
 
-        store.store(category);
+        persistence.save(category);
 
         activityLogger.log(ActivityAction.UPDATE, EntityType.CATEGORY, id,
                 "Updated category: " + name);
@@ -147,7 +146,7 @@ public class CategoryService {
     private void validateNewParent(Category category, Long parentId) {
         if (parentId == null) return;
 
-        if (store.getCategory(parentId) == null) {
+        if (persistence.findCategory(parentId) == null) {
             throw new IllegalArgumentException("Parent category not found: " + parentId);
         }
 
@@ -156,7 +155,7 @@ public class CategoryService {
             if (category.getId().equals(currentId)) {
                 throw new IllegalArgumentException("A category cannot be moved under itself or its descendant");
             }
-            Category ancestor = store.getCategory(currentId);
+            Category ancestor = persistence.findCategory(currentId);
             currentId = ancestor == null ? null : ancestor.getParentId();
         }
 
@@ -177,7 +176,7 @@ public class CategoryService {
     }
 
     public void deleteCategory(Long id, Long reassignToId, boolean moveChildrenToParent) {
-        Category category = store.getCategory(id);
+        Category category = persistence.findCategory(id);
         if (category == null) {
             throw new IllegalArgumentException("Category not found: " + id);
         }
@@ -188,21 +187,21 @@ public class CategoryService {
         if (moveChildrenToParent) {
             for (Category child : children) {
                 child.setParentId(category.getParentId());
-                store.store(child);
+                persistence.save(child);
             }
         } else {
             collectDescendantIds(id, categoriesToDelete);
         }
 
-        store.getRoot().getTransactions().stream()
+        persistence.root().getTransactions().stream()
                 .filter(t -> categoriesToDelete.contains(t.getCategoryId()))
                 .forEach(t -> {
                     t.setCategoryId(reassignToId);
-                    store.store(t);
+                    persistence.save(t);
                 });
 
-        store.getRoot().getCategories().removeIf(candidate -> categoriesToDelete.contains(candidate.getId()));
-        store.store(store.getRoot().getCategories());
+        persistence.root().getCategories().removeIf(candidate -> categoriesToDelete.contains(candidate.getId()));
+        persistence.save(persistence.root().getCategories());
 
         activityLogger.log(ActivityAction.DELETE, EntityType.CATEGORY, id,
                 "Deleted category: " + category.getName());
@@ -218,7 +217,7 @@ public class CategoryService {
     }
 
     public List<Transaction> getTransactionsInCategory(Long categoryId) {
-        return store.getRoot().getTransactions().stream()
+        return persistence.root().getTransactions().stream()
                 .filter(t -> categoryId.equals(t.getCategoryId()))
                 .toList();
     }
@@ -228,7 +227,7 @@ public class CategoryService {
         categoryIds.add(categoryId);
         collectDescendantIds(categoryId, categoryIds);
 
-        return store.getRoot().getTransactions().stream()
+        return persistence.root().getTransactions().stream()
                 .filter(transaction -> categoryIds.contains(transaction.getCategoryId()))
                 .toList();
     }

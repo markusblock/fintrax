@@ -294,7 +294,7 @@ public class StoreManager {
         return !shutdown && storage.isAcceptingTasks();
     }
 
-    static final class ContinuousBackupStartException extends RuntimeException {
+    public static final class ContinuousBackupStartException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
         ContinuousBackupStartException(Path backupPath, RuntimeException cause) {

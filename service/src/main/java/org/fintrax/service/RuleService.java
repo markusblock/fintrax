@@ -2,7 +2,6 @@ package org.fintrax.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.model.*;
-import org.fintrax.store.StoreManager;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -23,20 +22,20 @@ import java.util.regex.PatternSyntaxException;
 @Slf4j
 @Service
 public class RuleService {
-    private final StoreManager store;
+    private final PersistenceService persistence;
     private final ActivityLogger activityLogger;
     private final RuleEngine ruleEngine;
     private long nextId = 1;
 
-    public RuleService(StoreManager store, ActivityLogger activityLogger, RuleEngine ruleEngine) {
-        this.store = store;
+    public RuleService(PersistenceService persistence, ActivityLogger activityLogger, RuleEngine ruleEngine) {
+        this.persistence = persistence;
         this.activityLogger = activityLogger;
         this.ruleEngine = ruleEngine;
         initializeNextId();
     }
 
     private void initializeNextId() {
-        nextId = store.getRoot().getRules().stream()
+        nextId = persistence.root().getRules().stream()
                 .mapToLong(Rule::getId)
                 .max()
                 .orElse(0) + 1;
@@ -51,7 +50,7 @@ public class RuleService {
         validateUniqueName(name, null);
         validateRule(conditions, actions);
 
-        int maxPriority = store.getRoot().getRules().stream()
+        int maxPriority = persistence.root().getRules().stream()
                 .mapToInt(Rule::getPriority)
                 .max()
                 .orElse(0);
@@ -71,8 +70,8 @@ public class RuleService {
         conditions.forEach(c -> c.setRuleId(rule.getId()));
         actions.forEach(a -> a.setRuleId(rule.getId()));
 
-        store.getRoot().getRules().add(rule);
-        store.store(store.getRoot().getRules());
+        persistence.root().getRules().add(rule);
+        persistence.save(persistence.root().getRules());
 
         activityLogger.log(ActivityAction.CREATE, EntityType.RULE, rule.getId(),
                 "Created rule: " + name);
@@ -113,24 +112,24 @@ public class RuleService {
     }
 
     public Optional<Rule> getRule(Long id) {
-        return Optional.ofNullable(store.getRule(id));
+        return Optional.ofNullable(persistence.findRule(id));
     }
 
     public List<Rule> getAllRules() {
-        return store.getRoot().getRules().stream()
+        return persistence.root().getRules().stream()
                 .sorted((r1, r2) -> Integer.compare(r1.getPriority(), r2.getPriority()))
                 .toList();
     }
 
     public Rule updateRule(Long id, String name, List<RuleCondition> conditions, List<RuleAction> actions) {
-        Rule existing = store.getRule(id);
+        Rule existing = persistence.findRule(id);
         RuleMatchMode matchMode = existing == null ? RuleMatchMode.ALL : existing.getMatchMode();
         return updateRule(id, name, conditions, actions, matchMode);
     }
 
     public Rule updateRule(Long id, String name, List<RuleCondition> conditions, List<RuleAction> actions,
                            RuleMatchMode matchMode) {
-        Rule rule = store.getRule(id);
+        Rule rule = persistence.findRule(id);
         if (rule == null) {
             throw new IllegalArgumentException("Rule not found: " + id);
         }
@@ -147,7 +146,7 @@ public class RuleService {
         conditions.forEach(c -> c.setRuleId(rule.getId()));
         actions.forEach(a -> a.setRuleId(rule.getId()));
 
-        store.store(rule);
+        persistence.save(rule);
 
         activityLogger.log(ActivityAction.UPDATE, EntityType.RULE, id,
                 "Updated rule: " + name);
@@ -164,7 +163,7 @@ public class RuleService {
         applyImportedUpdates(plan.updates(), now);
         applyImportedAdditions(plan.additions(), now);
         if (!plan.updates().isEmpty() || !plan.additions().isEmpty()) {
-            store.store(store.getRoot().getRules());
+            persistence.save(persistence.root().getRules());
         }
         return new MergeResult(plan.additions().size(), plan.updates().size());
     }
@@ -177,7 +176,7 @@ public class RuleService {
 
     private MergePlan createMergePlan(List<Rule> importedRules) {
         Map<String, List<Rule>> existingByName = new HashMap<>();
-        store.getRoot().getRules().forEach(rule -> existingByName
+        persistence.root().getRules().forEach(rule -> existingByName
                 .computeIfAbsent(normalizeName(rule.getName()), ignored -> new ArrayList<>()).add(rule));
 
         Set<String> importedNames = new HashSet<>();
@@ -277,7 +276,7 @@ public class RuleService {
             imported.setCreatedAt(now);
             imported.setUpdatedAt(now);
             setChildRuleIds(imported);
-            store.getRoot().getRules().add(imported);
+            persistence.root().getRules().add(imported);
             activityLogger.log(ActivityAction.CREATE, EntityType.RULE, imported.getId(),
                     "Imported rule: " + imported.getName());
         }
@@ -310,7 +309,7 @@ public class RuleService {
 
     public boolean isRuleNameAvailable(String name, Long exceptId) {
         if (name == null || name.isBlank()) return false;
-        return store.getRoot().getRules().stream()
+        return persistence.root().getRules().stream()
                 .noneMatch(rule -> (exceptId == null || !Objects.equals(rule.getId(), exceptId))
                         && rule.getName() != null && rule.getName().equalsIgnoreCase(name));
     }
@@ -330,13 +329,13 @@ public class RuleService {
     }
 
     public void deleteRule(Long id) {
-        Rule rule = store.getRule(id);
+        Rule rule = persistence.findRule(id);
         if (rule == null) {
             throw new IllegalArgumentException("Rule not found: " + id);
         }
 
-        store.getRoot().getRules().remove(rule);
-        store.store(store.getRoot().getRules());
+        persistence.root().getRules().remove(rule);
+        persistence.save(persistence.root().getRules());
 
         activityLogger.log(ActivityAction.DELETE, EntityType.RULE, id,
                 "Deleted rule: " + rule.getName());
@@ -345,7 +344,7 @@ public class RuleService {
     }
 
     public void toggleRule(Long id) {
-        Rule rule = store.getRule(id);
+        Rule rule = persistence.findRule(id);
         if (rule == null) {
             throw new IllegalArgumentException("Rule not found: " + id);
         }
@@ -353,7 +352,7 @@ public class RuleService {
         rule.setEnabled(!rule.isEnabled());
         rule.setUpdatedAt(LocalDateTime.now());
 
-        store.store(rule);
+        persistence.save(rule);
 
         activityLogger.log(ActivityAction.UPDATE, EntityType.RULE, id,
                 (rule.isEnabled() ? "Enabled" : "Disabled") + " rule: " + rule.getName());
@@ -361,17 +360,17 @@ public class RuleService {
 
     public void reorderRules(List<Long> ruleIds) {
         for (int i = 0; i < ruleIds.size(); i++) {
-            Rule rule = store.getRule(ruleIds.get(i));
+            Rule rule = persistence.findRule(ruleIds.get(i));
             if (rule != null) {
                 rule.setPriority(i + 1);
-                store.store(rule);
+                persistence.save(rule);
             }
         }
         log.info("Reordered {} rules", ruleIds.size());
     }
 
     public int previewRule(Long ruleId) {
-        Rule rule = store.getRule(ruleId);
+        Rule rule = persistence.findRule(ruleId);
         if (rule == null) {
             throw new IllegalArgumentException("Rule not found: " + ruleId);
         }
@@ -379,7 +378,7 @@ public class RuleService {
     }
 
     public RuleMatchSummary getMatchSummary(Long ruleId) {
-        Rule rule = store.getRule(ruleId);
+        Rule rule = persistence.findRule(ruleId);
         if (rule == null) {
             throw new IllegalArgumentException("Rule not found: " + ruleId);
         }
@@ -391,7 +390,7 @@ public class RuleService {
     }
 
     public List<Transaction> getMatchingTransactions(Long ruleId) {
-        Rule rule = store.getRule(ruleId);
+        Rule rule = persistence.findRule(ruleId);
         if (rule == null) {
             throw new IllegalArgumentException("Rule not found: " + ruleId);
         }

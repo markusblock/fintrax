@@ -1,35 +1,55 @@
 package org.fintrax.service;
 
-import org.fintrax.model.*;
+import org.fintrax.service.PersistenceService;
+
+import org.fintrax.service.ProductionPersistence;
+
 import org.fintrax.store.StoreManager;
+
+import org.fintrax.model.*;
+
 import org.junit.jupiter.api.AfterEach;
+
 import org.junit.jupiter.api.BeforeEach;
+
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
+
 import java.nio.file.Path;
+
 import java.util.Comparator;
+
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CategoryServiceTest {
     private Path tempDir;
+
     private StoreManager store;
-    private ActivityLogger activityLogger;
+        private PersistenceService persistence;
+
+private ActivityLogger activityLogger;
+
     private CategoryService categoryService;
 
     @BeforeEach
     void setUp() throws Exception {
         tempDir = Files.createTempDirectory("fintrax-test");
+
         store = new StoreManager(tempDir);
-        activityLogger = new ActivityLogger(store);
-        categoryService = new CategoryService(store, activityLogger);
+        persistence = new ProductionPersistence(store);
+
+        persistence = new ProductionPersistence(store);
+        activityLogger = new ActivityLogger(persistence);
+
+        categoryService = new CategoryService(persistence, activityLogger);
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        store.shutdown();
+        persistence.shutdown();
         Files.walk(tempDir).sorted(Comparator.reverseOrder()).forEach(p -> {
             try { Files.delete(p); } catch (Exception e) {}
         });
@@ -40,7 +60,9 @@ class CategoryServiceTest {
         Category cat = categoryService.createCategory("Food", null, null);
 
         assertNotNull(cat.getId());
+
         assertEquals("Food", cat.getName());
+
         assertNull(cat.getParentId());
     }
 
@@ -67,8 +89,10 @@ class CategoryServiceTest {
     @Test
     void testGetRootCategories() {
         int initialRootCount = categoryService.getRootCategories().size();
+
         categoryService.createCategory("TestRoot1", null, null);
         Category root2 = categoryService.createCategory("TestRoot2", null, null);
+
         categoryService.createCategory("Child", root2.getId(), null);
 
         assertEquals(initialRootCount + 2, categoryService.getRootCategories().size());
@@ -104,6 +128,7 @@ class CategoryServiceTest {
     @Test
     void testUpdateCategoryRenameToDuplicateSiblingRejected() {
         Category cat1 = categoryService.createCategory("Cat1", null, null);
+
         categoryService.createCategory("Cat2", null, null);
 
         assertThrows(IllegalArgumentException.class, () ->
@@ -113,6 +138,7 @@ class CategoryServiceTest {
     @Test
     void updatingSiblingCategoryRejectsNameThatDiffersOnlyByCase() {
         Category category = categoryService.createCategory("Old", null, null);
+
         categoryService.createCategory("Food", null, null);
         Long categoryId = category.getId();
 
@@ -134,6 +160,7 @@ class CategoryServiceTest {
         Category parent1 = categoryService.createCategory("Parent1", null, null);
         Category parent2 = categoryService.createCategory("Parent2", null, null);
         Category cat = categoryService.createCategory("Old", parent1.getId(), null);
+
         categoryService.createCategory("New", parent2.getId(), null);
 
         categoryService.updateCategory(cat.getId(), "New", null);
@@ -148,12 +175,15 @@ class CategoryServiceTest {
         Category category = categoryService.createCategory("Category", oldParent.getId(), null);
         Category child = categoryService.createCategory("Child", category.getId(), null);
         Transaction transaction = Transaction.builder().id(1L).categoryId(category.getId()).build();
-        store.getRoot().getTransactions().add(transaction);
+
+        persistence.root().getTransactions().add(transaction);
 
         categoryService.updateCategory(category.getId(), category.getName(), newParent.getId(), category.getComment());
 
         assertEquals(newParent.getId(), category.getParentId());
+
         assertEquals(category.getId(), categoryService.getCategory(child.getId()).orElseThrow().getParentId());
+
         assertEquals(category.getId(), transaction.getCategoryId());
     }
 
@@ -176,10 +206,12 @@ class CategoryServiceTest {
         String categoryName = category.getName();
         Long childId = child.getId();
         String comment = category.getComment();
+
         assertThrows(IllegalArgumentException.class, () ->
                 categoryService.updateCategory(categoryId, categoryName, childId, comment));
 
         assertNull(category.getParentId());
+
         assertEquals(category.getId(), child.getParentId());
     }
 
@@ -187,12 +219,14 @@ class CategoryServiceTest {
     void updatingCategoryParentRejectsDuplicateSiblingName() {
         Category targetParent = categoryService.createCategory("Target", null, null);
         Category category = categoryService.createCategory("Shared", null, null);
+
         categoryService.createCategory("Shared", targetParent.getId(), null);
 
         Long categoryId = category.getId();
         String categoryName = category.getName();
         Long targetParentId = targetParent.getId();
         String comment = category.getComment();
+
         assertThrows(IllegalArgumentException.class, () ->
                 categoryService.updateCategory(categoryId, categoryName, targetParentId, comment));
 
@@ -212,17 +246,20 @@ class CategoryServiceTest {
         String categoryName = category.getName();
         Long targetParentId = targetLevelThree.getId();
         String comment = category.getComment();
+
         assertThrows(IllegalArgumentException.class, () ->
                 categoryService.updateCategory(categoryId, categoryName, targetParentId, comment));
 
         assertNull(category.getParentId());
+
         assertEquals(category.getId(), child.getParentId());
+
         assertEquals(child.getId(), grandchild.getParentId());
     }
 
     @Test
     void testDeleteCategoryReassignsTransactions() {
-        CategoryService txService = new CategoryService(store, activityLogger);
+        CategoryService txService = new CategoryService(persistence, activityLogger);
         Category cat1 = categoryService.createCategory("Cat1", null, null);
         Category cat2 = categoryService.createCategory("Cat2", null, null);
 
@@ -233,11 +270,12 @@ class CategoryServiceTest {
                 .valueDate(java.time.LocalDate.now())
                 .checksum("c1")
                 .build();
-        store.getRoot().getTransactions().add(tx);
+
+        persistence.root().getTransactions().add(tx);
 
         categoryService.deleteCategory(cat1.getId(), cat2.getId());
 
-        assertEquals(cat2.getId(), store.getRoot().getTransactions().get(0).getCategoryId());
+        assertEquals(cat2.getId(), persistence.root().getTransactions().get(0).getCategoryId());
     }
 
     @Test
@@ -247,14 +285,19 @@ class CategoryServiceTest {
         Category child = categoryService.createCategory("Child", category.getId(), null);
         Category grandchild = categoryService.createCategory("Grandchild", child.getId(), null);
         Transaction transaction = Transaction.builder().id(1L).categoryId(grandchild.getId()).build();
-        store.getRoot().getTransactions().add(transaction);
+
+        persistence.root().getTransactions().add(transaction);
 
         categoryService.deleteCategory(category.getId(), null, false);
 
         assertTrue(categoryService.getCategory(category.getId()).isEmpty());
+
         assertTrue(categoryService.getCategory(child.getId()).isEmpty());
+
         assertTrue(categoryService.getCategory(grandchild.getId()).isEmpty());
+
         assertTrue(categoryService.getCategory(parent.getId()).isPresent());
+
         assertNull(transaction.getCategoryId());
     }
 
@@ -268,7 +311,9 @@ class CategoryServiceTest {
         categoryService.deleteCategory(category.getId(), null, true);
 
         assertTrue(categoryService.getCategory(category.getId()).isEmpty());
+
         assertEquals(parent.getId(), categoryService.getCategory(child.getId()).orElseThrow().getParentId());
+
         assertEquals(child.getId(), categoryService.getCategory(grandchild.getId()).orElseThrow().getParentId());
     }
 
@@ -281,7 +326,9 @@ class CategoryServiceTest {
         categoryService.deleteCategory(category.getId(), null, true);
 
         assertTrue(categoryService.getCategory(category.getId()).isEmpty());
+
         assertNull(categoryService.getCategory(child.getId()).orElseThrow().getParentId());
+
         assertEquals(child.getId(), categoryService.getCategory(grandchild.getId()).orElseThrow().getParentId());
     }
 
@@ -291,7 +338,8 @@ class CategoryServiceTest {
         Category child = categoryService.createCategory("Child", category.getId(), null);
         Category grandchild = categoryService.createCategory("Grandchild", child.getId(), null);
         Category unrelated = categoryService.createCategory("Unrelated", null, null);
-        store.getRoot().getTransactions().addAll(List.of(
+
+        persistence.root().getTransactions().addAll(List.of(
                 Transaction.builder().id(1L).categoryId(category.getId()).build(),
                 Transaction.builder().id(2L).categoryId(child.getId()).build(),
                 Transaction.builder().id(3L).categoryId(grandchild.getId()).build(),
