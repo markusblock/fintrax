@@ -296,6 +296,104 @@ class SyncServiceTest {
                 result.syncLog().getErrorMessage());
     }
 
+    @Test
+    void differentEndToEndIdPreventsFingerprintFalsePositiveOnRecurringTransactions() {
+        BankAccount account = createAccount();
+        Transaction existing = Transaction.builder().accountId(account.getId())
+                .checksum(null)
+                .originalPayee("Standing Order").purpose("")
+                .amount(BigDecimal.valueOf(50))
+                .bookingDate(LocalDate.of(2026, 1, 15)).valueDate(LocalDate.of(2026, 1, 15))
+                .endToEndId("E2E-001")
+                .build();
+        transactionService.createTransaction(existing);
+        Transaction received = Transaction.builder().accountId(account.getId())
+                .checksum(null)
+                .originalPayee("Standing Order").purpose("")
+                .amount(BigDecimal.valueOf(50))
+                .bookingDate(LocalDate.of(2026, 2, 15)).valueDate(LocalDate.of(2026, 2, 15))
+                .endToEndId("E2E-002")
+                .build();
+        bankingProtocol.transactions = List.of(received);
+
+        SyncResult result = syncService.syncAccount(account.getId(), "1234");
+
+        assertEquals(1, result.syncLog().getNewCount());
+        assertEquals(2, transactionService.getTransactionsByAccount(account.getId()).size());
+    }
+
+    @Test
+    void normalizedChecksumStripsFinTsPrefixForMatching() {
+        BankAccount account = createAccount();
+        transactionService.createTransaction(
+                Transaction.builder().id(99L).accountId(account.getId())
+                        .checksum("fints:1647417865")
+                        .originalPayee("Merchant").purpose("Purchase")
+                        .amount(BigDecimal.TEN)
+                        .bookingDate(LocalDate.of(2026, 1, 1)).valueDate(LocalDate.of(2026, 1, 1))
+                        .build());
+        Transaction received = Transaction.builder().accountId(account.getId())
+                .checksum("1647417865")
+                .originalPayee("Merchant").purpose("Purchase")
+                .amount(BigDecimal.TEN)
+                .bookingDate(LocalDate.of(2026, 1, 1)).valueDate(LocalDate.of(2026, 1, 1))
+                .build();
+        bankingProtocol.transactions = List.of(received);
+
+        SyncResult result = syncService.syncAccount(account.getId(), "1234");
+
+        assertEquals(0, result.syncLog().getNewCount());
+        assertEquals(1, result.syncLog().getSkippedCount());
+    }
+
+    @Test
+    void checksumMismatchStillFallsBackToFieldMatching() {
+        BankAccount account = createAccount();
+        String existingCheck = "different-checksum";
+        transactionService.createTransaction(
+                Transaction.builder().id(99L).accountId(account.getId())
+                        .checksum(existingCheck)
+                        .originalPayee("Shop").purpose("Groceries")
+                        .amount(BigDecimal.TEN)
+                        .bookingDate(LocalDate.of(2026, 1, 1)).valueDate(LocalDate.of(2026, 1, 1))
+                        .build());
+        Transaction received = Transaction.builder().accountId(account.getId())
+                .checksum("other-checksum")
+                .originalPayee("Shop").purpose("Groceries")
+                .amount(BigDecimal.TEN)
+                .bookingDate(LocalDate.of(2026, 1, 1)).valueDate(LocalDate.of(2026, 1, 1))
+                .endToEndId(null)
+                .build();
+        bankingProtocol.transactions = List.of(received);
+
+        SyncResult result = syncService.syncAccount(account.getId(), "1234");
+
+        assertEquals(0, result.syncLog().getNewCount());
+    }
+
+    @Test
+    void syncResultCarriesFetchedBookingDateRange() {
+        BankAccount account = createAccount();
+        bankingProtocol.transactions = List.of(
+                transaction(account.getId(), "first", "First"),
+                transaction(account.getId(), "last", "Last"));
+        // Set explicit booking dates — default is today for both.
+        java.lang.reflect.Field dateField;
+        try {
+            dateField = Transaction.class.getDeclaredField("bookingDate");
+            dateField.setAccessible(true);
+            dateField.set(bankingProtocol.transactions.get(0), LocalDate.of(2026, 3, 1));
+            dateField.set(bankingProtocol.transactions.get(1), LocalDate.of(2026, 3, 20));
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+
+        SyncResult result = syncService.syncAccount(account.getId(), "1234");
+
+        assertEquals(LocalDate.of(2026, 3, 1), result.minFetchedBookingDate());
+        assertEquals(LocalDate.of(2026, 3, 20), result.maxFetchedBookingDate());
+    }
+
     private BankAccount createAccount() {
         return accountService.createAccount("DE89370400440532013000", null, "Bank", "User",
                 AccountType.GIRO, null);

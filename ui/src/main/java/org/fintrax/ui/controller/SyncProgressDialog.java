@@ -25,6 +25,7 @@ import org.fintrax.service.SyncResult;
 import org.fintrax.ui.FintraxUI;
 import org.kordamp.ikonli.javafx.FontIcon;
 
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -167,7 +168,24 @@ final class SyncProgressDialog {
             }
             AccountPanel panel = accountPanels.get(accountId);
             if (panel != null) {
-                panel.fail(message, null);
+                panel.fail(message, null, null, null);
+                updateTotals();
+            }
+        });
+    }
+
+    void failAccount(SyncResult result) {
+        runOnFxThread(() -> {
+            if (!dialog.isShowing() || showingReport) {
+                return;
+            }
+            AccountPanel panel = accountPanels.get(result.syncLog().getBankAccountId());
+            if (panel != null) {
+                panel.fail(
+                        result.syncLog().getErrorMessage(),
+                        result.syncLog().getStage(),
+                        result.minFetchedBookingDate(),
+                        result.maxFetchedBookingDate());
                 updateTotals();
             }
         });
@@ -359,10 +377,28 @@ final class SyncProgressDialog {
                 updateStages(SyncStage.COMPLETE);
                 setExpanded(false);
                 setHeaderState();
+                String dateRange = formatDateRange(
+                        result.minFetchedBookingDate(), result.maxFetchedBookingDate());
+                if (dateRange != null) {
+                    showDetail(dateRange, "");
+                }
             }
         }
 
+        private String formatDateRange(LocalDate min, LocalDate max) {
+            if (min == null && max == null) return null;
+            String label = I18n.get("message.sync.report.fetchedDates",
+                    min != null ? min.toString() : "?",
+                    max != null ? max.toString() : "?");
+            return String.format("%s (%d %s)", label, downloaded,
+                    I18n.get(downloaded == 1 ? "message.sync.progress.transactionSingular" : "message.sync.progress.transactionPlural"));
+        }
+
         private void fail(String message, SyncStage failedStage) {
+            fail(message, failedStage, null, null);
+        }
+
+        private void fail(String message, SyncStage failedStage, LocalDate minDate, LocalDate maxDate) {
             failed = true;
             finished = true;
             active = false;
@@ -373,7 +409,12 @@ final class SyncProgressDialog {
                     row.setFailed();
                 }
             }
-            showDetail(message, "sync-progress-error");
+            String diagnostic = formatDateRange(minDate, maxDate);
+            if (diagnostic != null) {
+                showDetail(message + "\n" + diagnostic, "sync-progress-error");
+            } else {
+                showDetail(message, "sync-progress-error");
+            }
             setExpanded(true);
             setHeaderState();
         }
@@ -389,7 +430,9 @@ final class SyncProgressDialog {
 
         private void showDetail(String message, String styleClass) {
             detailLabel.getStyleClass().removeAll("sync-progress-error", "sync-progress-skipped");
-            detailLabel.getStyleClass().add(styleClass);
+            if (styleClass != null && !styleClass.isBlank()) {
+                detailLabel.getStyleClass().add(styleClass);
+            }
             detailLabel.setText(message == null || message.isBlank()
                     ? I18n.get("message.sync.report.noErrorDetails") : message);
             detailLabel.setVisible(true);

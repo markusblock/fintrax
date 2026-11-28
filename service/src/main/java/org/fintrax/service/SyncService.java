@@ -10,6 +10,7 @@ import org.fintrax.store.StoreManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -110,6 +111,8 @@ public class SyncService {
         store.store(store.getRoot().getSyncLogs());
         reportProgress(progress, accountId, SyncStage.CONNECTION, 0, 0, 0);
 
+        AtomicReference<LocalDate[]> fetchedDateRange = new AtomicReference<>(new LocalDate[]{null, null});
+
         ImportCounts importCounts = new ImportCounts();
         AtomicReference<SyncStage> currentStage = new AtomicReference<>(SyncStage.CONNECTION);
         int downloadedCount = 0;
@@ -129,29 +132,56 @@ public class SyncService {
             downloadedCount = fetchedTransactions.size();
             reportProgress(progress, accountId, SyncStage.DATA_RETRIEVAL, downloadedCount, 0, 0);
             validateFetchedTransactions(accountId, fetchedTransactions, currentStage, cancellationRequested);
+
+            // Diagnostics: print date range and checksum coverage of fetched transactions
+            int withChecksum = (int) fetchedTransactions.stream()
+                .map(Transaction::getChecksum)
+                .filter(c -> c != null && !c.isBlank()).count();
+            log.info("Sync account {}: {} transactions fetched ({} with checksum, {} without), "
+                    + "date range {} to {}",
+                accountId, downloadedCount, withChecksum,
+                downloadedCount - withChecksum,
+                fetchedTransactions.stream().map(Transaction::getBookingDate)
+                    .min(LocalDate::compareTo).map(Object::toString).orElse("?"),
+                fetchedTransactions.stream().map(Transaction::getBookingDate)
+                    .max(LocalDate::compareTo).map(Object::toString).orElse("?"));
+            LocalDate[] dateRange = new LocalDate[]{null, null};
+            fetchedTransactions.stream().map(Transaction::getBookingDate)
+                .min(LocalDate::compareTo).ifPresent(d -> dateRange[0] = d);
+            fetchedTransactions.stream().map(Transaction::getBookingDate)
+                .max(LocalDate::compareTo).ifPresent(d -> dateRange[1] = d);
+            fetchedDateRange.set(dateRange);
             currentStage.set(SyncStage.DATA_IMPORT);
             syncLog.setStage(currentStage.get());
             importFetchedTransactions(accountId, syncData, importCounts, syncLog, currentStage,
                     progress, cancellationRequested);
-            recordSuccessfulSync(accountId, syncLog, downloadedCount, importCounts, progress);
+            recordSuccessfulSync(accountId, syncLog, downloadedCount, importCounts, progress,
+                    dateRange[0], dateRange[1]);
         } catch (Exception e) {
             if (isCancellationRequested(cancellationRequested)) {
+                LocalDate[] dateRange = fetchedDateRange.get();
                 syncLog.setCompletedAt(LocalDateTime.now(ZoneId.systemDefault()));
                 syncLog.setStatus(SyncStatus.PARTIAL);
                 syncLog.setStage(currentStage.get());
                 syncLog.setNewCount(importCounts.newCount());
                 syncLog.setSkippedCount(importCounts.knownCount());
+                syncLog.setMinFetchedDate(dateRange[0]);
+                syncLog.setMaxFetchedDate(dateRange[1]);
                 syncLog.setErrorMessage(I18n.get("message.sync.cancelled"));
                 store.store(syncLog);
                 activityLogger.log(ActivityAction.SYNC, EntityType.ACCOUNT, accountId, "Bank sync cancelled");
                 log.info("Bank sync cancelled for account {}", accountId);
             } else {
                 authenticationFailed = isAuthenticationFailure(e);
-                recordFailedSync(accountId, syncLog, e, failureStage(e, currentStage.get()));
+                LocalDate[] dateRange = fetchedDateRange.get();
+                recordFailedSync(accountId, syncLog, e, failureStage(e, currentStage.get()),
+                        dateRange != null ? dateRange[0] : null,
+                        dateRange != null ? dateRange[1] : null);
             }
         }
 
-        return new SyncResult(syncLog, importCounts.newTransactionIds(), authenticationFailed);
+        return new SyncResult(syncLog, importCounts.newTransactionIds(), authenticationFailed,
+                fetchedDateRange.get()[0], fetchedDateRange.get()[1]);
     }
 
     private BankingSyncData fetchBankSyncData(BankAccount account, String pin,
@@ -243,13 +273,16 @@ public class SyncService {
     }
 
     private void recordSuccessfulSync(Long accountId, SyncLog syncLog, int downloadedCount,
-                                      ImportCounts importCounts, Consumer<SyncProgress> progress) {
+                                      ImportCounts importCounts, Consumer<SyncProgress> progress,
+                                      LocalDate minBookingDate, LocalDate maxBookingDate) {
         LocalDateTime completedAt = LocalDateTime.now(ZoneId.systemDefault());
         syncLog.setCompletedAt(completedAt);
         syncLog.setStatus(SyncStatus.SUCCESS);
         syncLog.setStage(SyncStage.COMPLETE);
         syncLog.setNewCount(importCounts.newCount());
         syncLog.setSkippedCount(importCounts.knownCount());
+        syncLog.setMinFetchedDate(minBookingDate);
+        syncLog.setMaxFetchedDate(maxBookingDate);
         accountService.updateLastSync(accountId, completedAt);
         store.store(syncLog);
         reportProgress(progress, accountId, SyncStage.COMPLETE, downloadedCount,
@@ -258,10 +291,17 @@ public class SyncService {
     }
 
     private void recordFailedSync(Long accountId, SyncLog syncLog, Exception exception, SyncStage stage) {
+        recordFailedSync(accountId, syncLog, exception, stage, null, null);
+    }
+
+    private void recordFailedSync(Long accountId, SyncLog syncLog, Exception exception, SyncStage stage,
+                                  LocalDate minBookingDate, LocalDate maxBookingDate) {
         syncLog.setCompletedAt(LocalDateTime.now(ZoneId.systemDefault()));
         syncLog.setStatus(SyncStatus.FAILED);
         syncLog.setStage(stage);
         syncLog.setErrorMessage(safeFailureMessage(exception));
+        syncLog.setMinFetchedDate(minBookingDate);
+        syncLog.setMaxFetchedDate(maxBookingDate);
         store.store(syncLog);
         activityLogger.log(ActivityAction.SYNC, EntityType.ACCOUNT, accountId,
                 detailedFailureMessage(stage, exception));
@@ -291,15 +331,23 @@ public class SyncService {
         String storedChecksum = normalizeChecksum(stored.getChecksum());
         String receivedChecksum = normalizeChecksum(received.getChecksum());
         if (storedChecksum != null && receivedChecksum != null) {
-            return storedChecksum.equals(receivedChecksum);
+            return storedChecksum.equals(receivedChecksum)
+                || matchesByFields(stored, received);
         }
 
+        return matchesByFields(stored, received);
+    }
+
+    private boolean matchesByFields(Transaction stored, Transaction received) {
         return java.util.Objects.equals(stored.getBookingDate(), received.getBookingDate())
                 && stored.getAmount() != null
                 && received.getAmount() != null
                 && stored.getAmount().compareTo(received.getAmount()) == 0
                 && normalizeText(stored.getOriginalPayee()).equals(normalizeText(received.getOriginalPayee()))
-                && normalizeText(stored.getPurpose()).equals(normalizeText(received.getPurpose()));
+                && normalizeText(stored.getPurpose()).equals(normalizeText(received.getPurpose()))
+                && java.util.Objects.equals(
+                        normalizeText(stored.getEndToEndId()),
+                        normalizeText(received.getEndToEndId()));
     }
 
     private boolean sameChecksum(Transaction first, Transaction second) {
@@ -311,7 +359,12 @@ public class SyncService {
         if (checksum == null || checksum.isBlank()) {
             return null;
         }
-        return checksum.trim();
+        String result = checksum.trim();
+        // Hibiscus stores plain BigIntegers; FinTS source prefixes with "fints:"
+        if (result.startsWith("fints:")) {
+            result = result.substring(6);
+        }
+        return result;
     }
 
     private String normalizeText(String value) {
