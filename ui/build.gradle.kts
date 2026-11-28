@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
 plugins {
     java
     id("org.openjfx.javafxplugin")
@@ -38,6 +40,14 @@ tasks.withType<Test> {
         "--add-opens", "javafx.graphics/com.sun.javafx.application=ALL-UNNAMED",
         "--add-exports", "javafx.graphics/com.sun.javafx.application=ALL-UNNAMED"
     )
+
+    testLogging {
+        events("passed", "skipped", "failed")
+        showStandardStreams = true
+        exceptionFormat = TestExceptionFormat.FULL
+        showCauses = true
+        showStackTraces = true
+    }
 
     if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
         val testDockIcon = rootProject.file("ui/src/test/resources/icons/fintrax-test-256.png")
