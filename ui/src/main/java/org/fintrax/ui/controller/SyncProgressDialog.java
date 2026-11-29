@@ -293,6 +293,7 @@ final class SyncProgressDialog {
         private int downloaded;
         private int imported;
         private int alreadyKnown;
+        private String fetchedDateRange;
 
         private AccountPanel(Account account) {
             root.getStyleClass().addAll("sync-progress-account-card", STATE_PENDING);
@@ -369,29 +370,25 @@ final class SyncProgressDialog {
             active = false;
             failed = result.syncLog().getStatus() != org.fintrax.model.SyncStatus.SUCCESS;
             if (failed) {
-                fail(result.syncLog().getErrorMessage(), result.syncLog().getStage());
+                fail(result.syncLog().getErrorMessage(), result.syncLog().getStage(),
+                        result.minFetchedBookingDate(), result.maxFetchedBookingDate());
             } else {
                 downloaded = result.syncLog().getNewCount() + result.syncLog().getSkippedCount();
                 imported = result.syncLog().getNewCount();
                 alreadyKnown = result.syncLog().getSkippedCount();
+                fetchedDateRange = formatDateRange(
+                        result.minFetchedBookingDate(), result.maxFetchedBookingDate());
                 updateStages(SyncStage.COMPLETE);
                 setExpanded(false);
                 setHeaderState();
-                String dateRange = formatDateRange(
-                        result.minFetchedBookingDate(), result.maxFetchedBookingDate());
-                if (dateRange != null) {
-                    showDetail(dateRange, "");
-                }
             }
         }
 
         private String formatDateRange(LocalDate min, LocalDate max) {
             if (min == null && max == null) return null;
-            String label = I18n.get("message.sync.report.fetchedDates",
+            return I18n.get("message.sync.progress.dateRange",
                     min != null ? min.toString() : "?",
                     max != null ? max.toString() : "?");
-            return String.format("%s (%d %s)", label, downloaded,
-                    I18n.get(downloaded == 1 ? "message.sync.progress.transactionSingular" : "message.sync.progress.transactionPlural"));
         }
 
         private void fail(String message, SyncStage failedStage) {
@@ -403,18 +400,14 @@ final class SyncProgressDialog {
             finished = true;
             active = false;
             if (failedStage != null) {
+                fetchedDateRange = formatDateRange(minDate, maxDate);
                 updateStages(failedStage);
                 StageRow row = stageRows.get(failedStage);
                 if (row != null) {
                     row.setFailed();
                 }
             }
-            String diagnostic = formatDateRange(minDate, maxDate);
-            if (diagnostic != null) {
-                showDetail(message + "\n" + diagnostic, "sync-progress-error");
-            } else {
-                showDetail(message, "sync-progress-error");
-            }
+            showDetail(message, "sync-progress-error");
             setExpanded(true);
             setHeaderState();
         }
@@ -446,7 +439,7 @@ final class SyncProgressDialog {
                 SyncStage stage = PROGRESS_STAGES.get(i);
                 StageRow row = stageRows.get(stage);
                 row.setState(stateFor(i, currentIndex));
-                row.setResult(stage, downloaded, imported, alreadyKnown);
+                row.setResult(stage, downloaded, imported, alreadyKnown, fetchedDateRange);
             }
         }
 
@@ -581,9 +574,13 @@ final class SyncProgressDialog {
             };
         }
 
-        private void setResult(SyncStage updatedStage, int downloaded, int imported, int alreadyKnown) {
+        private void setResult(SyncStage updatedStage, int downloaded, int imported, int alreadyKnown,
+                               String fetchedDateRange) {
             if (stage == SyncStage.DATA_RETRIEVAL && (downloaded > 0 || updatedStage == SyncStage.COMPLETE)) {
-                resultLabel.setText(I18n.get("message.sync.progress.downloaded", downloaded));
+                String downloadedSummary = I18n.get("message.sync.progress.downloaded", downloaded);
+                resultLabel.setText(fetchedDateRange == null ? downloadedSummary
+                        : I18n.get("message.sync.progress.downloadedWithDateRange",
+                                downloadedSummary, fetchedDateRange));
             } else if (stage == SyncStage.DATA_IMPORT
                     && (updatedStage == SyncStage.DATA_IMPORT || updatedStage == SyncStage.COMPLETE)) {
                 resultLabel.setText(I18n.get("message.sync.progress.imported", imported, downloaded, alreadyKnown));

@@ -18,8 +18,10 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CancellationException;
@@ -29,6 +31,7 @@ import java.util.function.BooleanSupplier;
 @Slf4j
 @Service
 public class SyncService {
+    private static final String ACTIVITY_DETAILS_MARKER = "\n[FINTRAX_SYNC_DETAILS]\n";
     private static final String DIAGNOSTIC_DETAILS_MARKER = "\n[FINTRAX_SYNC_DIAGNOSTICS]\n";
     private final StoreManager store;
     private final BankingProtocol bankingProtocol;
@@ -111,7 +114,7 @@ public class SyncService {
         store.store(store.getRoot().getSyncLogs());
         reportProgress(progress, accountId, SyncStage.CONNECTION, 0, 0, 0);
 
-        AtomicReference<LocalDate[]> fetchedDateRange = new AtomicReference<>(new LocalDate[]{null, null});
+        AtomicReference<SyncDiagnostics> diagnostics = new AtomicReference<>(SyncDiagnostics.empty());
 
         ImportCounts importCounts = new ImportCounts();
         AtomicReference<SyncStage> currentStage = new AtomicReference<>(SyncStage.CONNECTION);
@@ -133,55 +136,49 @@ public class SyncService {
             reportProgress(progress, accountId, SyncStage.DATA_RETRIEVAL, downloadedCount, 0, 0);
             validateFetchedTransactions(accountId, fetchedTransactions, currentStage, cancellationRequested);
 
-            // Diagnostics: print date range and checksum coverage of fetched transactions
-            int withChecksum = (int) fetchedTransactions.stream()
-                .map(Transaction::getChecksum)
-                .filter(c -> c != null && !c.isBlank()).count();
+            SyncDiagnostics fetchedDiagnostics = SyncDiagnostics.from(fetchedTransactions);
+            diagnostics.set(fetchedDiagnostics);
             log.info("Sync account {}: {} transactions fetched ({} with checksum, {} without), "
-                    + "date range {} to {}",
-                accountId, downloadedCount, withChecksum,
-                downloadedCount - withChecksum,
-                fetchedTransactions.stream().map(Transaction::getBookingDate)
-                    .min(LocalDate::compareTo).map(Object::toString).orElse("?"),
-                fetchedTransactions.stream().map(Transaction::getBookingDate)
-                    .max(LocalDate::compareTo).map(Object::toString).orElse("?"));
-            LocalDate[] dateRange = new LocalDate[]{null, null};
-            fetchedTransactions.stream().map(Transaction::getBookingDate)
-                .min(LocalDate::compareTo).ifPresent(d -> dateRange[0] = d);
-            fetchedTransactions.stream().map(Transaction::getBookingDate)
-                .max(LocalDate::compareTo).ifPresent(d -> dateRange[1] = d);
-            fetchedDateRange.set(dateRange);
+                    + "date range {} to {}; fetched by booking date: {}",
+                    accountId, downloadedCount, fetchedDiagnostics.withChecksumCount(),
+                    downloadedCount - fetchedDiagnostics.withChecksumCount(),
+                    fetchedDiagnostics.dateRangeStart(), fetchedDiagnostics.dateRangeEnd(),
+                    fetchedDiagnostics.bookingDateCountsSummary());
             currentStage.set(SyncStage.DATA_IMPORT);
             syncLog.setStage(currentStage.get());
             importFetchedTransactions(accountId, syncData, importCounts, syncLog, currentStage,
                     progress, cancellationRequested);
             recordSuccessfulSync(accountId, syncLog, downloadedCount, importCounts, progress,
-                    dateRange[0], dateRange[1]);
+                    fetchedDiagnostics);
         } catch (Exception e) {
             if (isCancellationRequested(cancellationRequested)) {
-                LocalDate[] dateRange = fetchedDateRange.get();
+                SyncDiagnostics fetchedDiagnostics = diagnostics.get();
                 syncLog.setCompletedAt(LocalDateTime.now(ZoneId.systemDefault()));
                 syncLog.setStatus(SyncStatus.PARTIAL);
                 syncLog.setStage(currentStage.get());
                 syncLog.setNewCount(importCounts.newCount());
                 syncLog.setSkippedCount(importCounts.knownCount());
-                syncLog.setMinFetchedDate(dateRange[0]);
-                syncLog.setMaxFetchedDate(dateRange[1]);
+                syncLog.setMinFetchedDate(fetchedDiagnostics.minBookingDate());
+                syncLog.setMaxFetchedDate(fetchedDiagnostics.maxBookingDate());
                 syncLog.setErrorMessage(I18n.get("message.sync.cancelled"));
                 store.store(syncLog);
-                activityLogger.log(ActivityAction.SYNC, EntityType.ACCOUNT, accountId, "Bank sync cancelled");
-                log.info("Bank sync cancelled for account {}", accountId);
+                String summary = activitySyncSummary("cancelled", downloadedCount, importCounts,
+                        fetchedDiagnostics);
+                activityLogger.log(ActivityAction.SYNC, EntityType.ACCOUNT, accountId, summary);
+                log.info("Bank sync cancelled for account {}: {} fetched, {} new, {} already known; "
+                                + "booking dates {} to {}; import outcomes by date: {}",
+                        accountId, downloadedCount, importCounts.newCount(), importCounts.knownCount(),
+                        fetchedDiagnostics.dateRangeStart(), fetchedDiagnostics.dateRangeEnd(),
+                        importCounts.bookingDateOutcomeSummary(fetchedDiagnostics));
             } else {
                 authenticationFailed = isAuthenticationFailure(e);
-                LocalDate[] dateRange = fetchedDateRange.get();
                 recordFailedSync(accountId, syncLog, e, failureStage(e, currentStage.get()),
-                        dateRange != null ? dateRange[0] : null,
-                        dateRange != null ? dateRange[1] : null);
+                        downloadedCount, importCounts, diagnostics.get());
             }
         }
 
         return new SyncResult(syncLog, importCounts.newTransactionIds(), authenticationFailed,
-                fetchedDateRange.get()[0], fetchedDateRange.get()[1]);
+                diagnostics.get().minBookingDate(), diagnostics.get().maxBookingDate());
     }
 
     private BankingSyncData fetchBankSyncData(BankAccount account, String pin,
@@ -249,11 +246,11 @@ public class SyncService {
                 Transaction created = transactionService.createTransaction(fetched);
                 localTransactions.add(created);
                 matchedTransactions.add(created);
-                importCounts.addNew(created.getId());
+                importCounts.addNew(created.getId(), fetched.getBookingDate());
             } else {
                 transactionService.updateFromBank(existing, fetched);
                 matchedTransactions.add(existing);
-                importCounts.markKnown();
+                importCounts.markKnown(fetched.getBookingDate());
             }
             reportProgress(progress, accountId, SyncStage.DATA_IMPORT, downloadedCount,
                     importCounts.newCount(), importCounts.knownCount());
@@ -274,39 +271,55 @@ public class SyncService {
 
     private void recordSuccessfulSync(Long accountId, SyncLog syncLog, int downloadedCount,
                                       ImportCounts importCounts, Consumer<SyncProgress> progress,
-                                      LocalDate minBookingDate, LocalDate maxBookingDate) {
+                                      SyncDiagnostics diagnostics) {
         LocalDateTime completedAt = LocalDateTime.now(ZoneId.systemDefault());
         syncLog.setCompletedAt(completedAt);
         syncLog.setStatus(SyncStatus.SUCCESS);
         syncLog.setStage(SyncStage.COMPLETE);
         syncLog.setNewCount(importCounts.newCount());
         syncLog.setSkippedCount(importCounts.knownCount());
-        syncLog.setMinFetchedDate(minBookingDate);
-        syncLog.setMaxFetchedDate(maxBookingDate);
+        syncLog.setMinFetchedDate(diagnostics.minBookingDate());
+        syncLog.setMaxFetchedDate(diagnostics.maxBookingDate());
         accountService.updateLastSync(accountId, completedAt);
         store.store(syncLog);
         reportProgress(progress, accountId, SyncStage.COMPLETE, downloadedCount,
                 importCounts.newCount(), importCounts.knownCount());
-        activityLogger.log(ActivityAction.SYNC, EntityType.ACCOUNT, accountId, "Bank sync completed");
-    }
-
-    private void recordFailedSync(Long accountId, SyncLog syncLog, Exception exception, SyncStage stage) {
-        recordFailedSync(accountId, syncLog, exception, stage, null, null);
+        activityLogger.log(ActivityAction.SYNC, EntityType.ACCOUNT, accountId,
+                activitySyncSummary("completed", downloadedCount, importCounts, diagnostics));
+        log.info("Sync account {} completed: {} new transactions imported, {} already known",
+                accountId, importCounts.newCount(), importCounts.knownCount());
+        log.info("Sync account {} import outcomes by booking date: {}", accountId,
+                importCounts.bookingDateOutcomeSummary(diagnostics));
     }
 
     private void recordFailedSync(Long accountId, SyncLog syncLog, Exception exception, SyncStage stage,
-                                  LocalDate minBookingDate, LocalDate maxBookingDate) {
+                                  int downloadedCount, ImportCounts importCounts,
+                                  SyncDiagnostics diagnostics) {
         syncLog.setCompletedAt(LocalDateTime.now(ZoneId.systemDefault()));
         syncLog.setStatus(SyncStatus.FAILED);
         syncLog.setStage(stage);
         syncLog.setErrorMessage(safeFailureMessage(exception));
-        syncLog.setMinFetchedDate(minBookingDate);
-        syncLog.setMaxFetchedDate(maxBookingDate);
+        syncLog.setMinFetchedDate(diagnostics.minBookingDate());
+        syncLog.setMaxFetchedDate(diagnostics.maxBookingDate());
         store.store(syncLog);
         activityLogger.log(ActivityAction.SYNC, EntityType.ACCOUNT, accountId,
-                detailedFailureMessage(stage, exception));
-        log.error("Bank sync failed for account {} [{}]:\n{}", accountId, failureReason(exception),
+                activitySyncSummary("failed", downloadedCount, importCounts, diagnostics)
+                        + "\n\n" + detailedFailureMessage(stage, exception));
+        log.error("Bank sync failed for account {} [{}], {} fetched, {} new, {} already known; "
+                        + "booking dates {} to {}; fetched by booking date: {}; import outcomes by date: {}\n{}",
+                accountId, failureReason(exception), downloadedCount, importCounts.newCount(),
+                importCounts.knownCount(), diagnostics.dateRangeStart(), diagnostics.dateRangeEnd(),
+                diagnostics.bookingDateCountsSummary(), importCounts.bookingDateOutcomeSummary(diagnostics),
                 redactedStackTrace(exception));
+    }
+
+    private String activitySyncSummary(String status, int downloadedCount, ImportCounts importCounts,
+                                       SyncDiagnostics diagnostics) {
+        String headline = I18n.get("activity.sync.headline", I18n.get("activity.sync.status." + status));
+        String details = I18n.get("activity.sync.details",
+                downloadedCount, importCounts.newCount(), importCounts.knownCount(),
+                diagnostics.dateRangeStart(), diagnostics.dateRangeEnd());
+        return headline + ACTIVITY_DETAILS_MARKER + details;
     }
 
     private void reportProgress(Consumer<SyncProgress> progress, Long accountId, SyncStage stage,
@@ -460,16 +473,36 @@ public class SyncService {
 
     private static final class ImportCounts {
         private final List<Long> newTransactionIds = new ArrayList<>();
+        private final Map<LocalDate, Integer> processedByDate = new TreeMap<>();
+        private final Map<LocalDate, Integer> newByDate = new TreeMap<>();
+        private final Map<LocalDate, Integer> knownByDate = new TreeMap<>();
         private int newCount;
         private int knownCount;
+        private int undatedProcessedCount;
+        private int undatedNewCount;
+        private int undatedKnownCount;
 
-        private void addNew(Long transactionId) {
+        private void addNew(Long transactionId, LocalDate bookingDate) {
             newTransactionIds.add(transactionId);
             newCount++;
+            if (bookingDate == null) {
+                undatedProcessedCount++;
+                undatedNewCount++;
+            } else {
+                processedByDate.merge(bookingDate, 1, Integer::sum);
+                newByDate.merge(bookingDate, 1, Integer::sum);
+            }
         }
 
-        private void markKnown() {
+        private void markKnown(LocalDate bookingDate) {
             knownCount++;
+            if (bookingDate == null) {
+                undatedProcessedCount++;
+                undatedKnownCount++;
+            } else {
+                processedByDate.merge(bookingDate, 1, Integer::sum);
+                knownByDate.merge(bookingDate, 1, Integer::sum);
+            }
         }
 
         private int newCount() {
@@ -482,6 +515,76 @@ public class SyncService {
 
         private List<Long> newTransactionIds() {
             return List.copyOf(newTransactionIds);
+        }
+
+        private String bookingDateOutcomeSummary(SyncDiagnostics diagnostics) {
+            String dated = diagnostics.bookingDateCounts().entrySet().stream()
+                    .map(entry -> entry.getKey() + "=" + entry.getValue() + " fetched/"
+                            + processedByDate.getOrDefault(entry.getKey(), 0) + " processed ("
+                            + newByDate.getOrDefault(entry.getKey(), 0) + " new, "
+                            + knownByDate.getOrDefault(entry.getKey(), 0) + " already known)")
+                    .collect(java.util.stream.Collectors.joining(", "));
+            String undated = diagnostics.undatedCount() == 0 ? ""
+                    : I18n.get("activity.sync.undated") + "=" + diagnostics.undatedCount()
+                            + " fetched/" + undatedProcessedCount + " processed (" + undatedNewCount
+                            + " new, " + undatedKnownCount + " already known)";
+            if (dated.isEmpty()) {
+                return undated.isEmpty() ? I18n.get("activity.sync.noFetchedDates") : undated;
+            }
+            return undated.isEmpty() ? dated : dated + ", " + undated;
+        }
+    }
+
+    private record SyncDiagnostics(int withChecksumCount, int undatedCount, LocalDate minBookingDate,
+                                   LocalDate maxBookingDate, Map<LocalDate, Long> bookingDateCounts) {
+        private SyncDiagnostics {
+            bookingDateCounts = Collections.unmodifiableMap(new TreeMap<>(bookingDateCounts));
+        }
+
+        private static SyncDiagnostics empty() {
+            return new SyncDiagnostics(0, 0, null, null, Map.of());
+        }
+
+        private static SyncDiagnostics from(List<Transaction> transactions) {
+            int withChecksum = 0;
+            int undated = 0;
+            TreeMap<LocalDate, Long> countsByDate = new TreeMap<>();
+            for (Transaction transaction : transactions) {
+                if (transaction.getChecksum() != null && !transaction.getChecksum().isBlank()) {
+                    withChecksum++;
+                }
+                if (transaction.getBookingDate() != null) {
+                    countsByDate.merge(transaction.getBookingDate(), 1L, Long::sum);
+                } else {
+                    undated++;
+                }
+            }
+            return countsByDate.isEmpty()
+                    ? new SyncDiagnostics(withChecksum, undated, null, null, Map.of())
+                    : new SyncDiagnostics(withChecksum, undated, countsByDate.firstKey(),
+                            countsByDate.lastKey(), countsByDate);
+        }
+
+        private String dateRangeStart() {
+            return minBookingDate == null ? I18n.get("activity.sync.dateRangeUnavailable")
+                    : minBookingDate.toString();
+        }
+
+        private String dateRangeEnd() {
+            return maxBookingDate == null ? I18n.get("activity.sync.dateRangeUnavailable")
+                    : maxBookingDate.toString();
+        }
+
+        private String bookingDateCountsSummary() {
+            String dated = bookingDateCounts.entrySet().stream()
+                    .map(entry -> entry.getKey() + "=" + entry.getValue())
+                    .collect(java.util.stream.Collectors.joining(", "));
+            String undated = undatedCount == 0 ? ""
+                    : I18n.get("activity.sync.undated") + "=" + undatedCount;
+            if (dated.isEmpty()) {
+                return undated.isEmpty() ? I18n.get("activity.sync.noFetchedDates") : undated;
+            }
+            return undated.isEmpty() ? dated : dated + ", " + undated;
         }
     }
 

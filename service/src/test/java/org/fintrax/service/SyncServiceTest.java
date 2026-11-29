@@ -394,6 +394,37 @@ class SyncServiceTest {
         assertEquals(LocalDate.of(2026, 3, 20), result.maxFetchedBookingDate());
     }
 
+    @Test
+    void syncActivityLogIncludesFetchedCountsAndBookingDateCoverage() {
+        BankAccount account = createAccount();
+        LocalDate firstDate = LocalDate.of(2026, 11, 18);
+        LocalDate secondDate = LocalDate.of(2026, 11, 20);
+        transactionService.createTransaction(Transaction.builder().accountId(account.getId())
+                .checksum("known").originalPayee("Existing")
+                .amount(BigDecimal.TEN).bookingDate(secondDate).valueDate(secondDate).build());
+        bankingProtocol.transactions = List.of(
+                Transaction.builder().accountId(account.getId()).checksum("new")
+                        .originalPayee("New").amount(BigDecimal.TEN)
+                        .bookingDate(firstDate).valueDate(firstDate).build(),
+                Transaction.builder().accountId(account.getId()).checksum("known")
+                        .originalPayee("Existing").amount(BigDecimal.TEN)
+                        .bookingDate(secondDate).valueDate(secondDate).build());
+
+        syncService.syncAccount(account.getId(), "1234");
+
+        ActivityLog syncActivity = store.getRoot().getActivityLogs().stream()
+                .filter(activity -> activity.getAction() == ActivityAction.SYNC)
+                .reduce((first, second) -> second).orElseThrow();
+        assertTrue(syncActivity.getDescription().startsWith(
+                "Bank sync completed.\n[FINTRAX_SYNC_DETAILS]\n"));
+        assertTrue(syncActivity.getDescription().contains("Transactions fetched: 2"));
+        assertTrue(syncActivity.getDescription().contains("Newly imported: 1"));
+        assertTrue(syncActivity.getDescription().contains("Already known: 1"));
+        assertTrue(syncActivity.getDescription().contains("Fetched date range: 2026-11-18 to 2026-11-20"));
+        assertFalse(syncActivity.getDescription().contains("2026-11-18=1"));
+        assertFalse(syncActivity.getDescription().contains("2026-11-20=1"));
+    }
+
     private BankAccount createAccount() {
         return accountService.createAccount("DE89370400440532013000", null, "Bank", "User",
                 AccountType.GIRO, null);
