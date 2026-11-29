@@ -18,6 +18,10 @@ Single-context layout: one `CONTEXT.md` and `docs/adr/` at the repo root. See `d
 
 For UI layout or spacing changes, read `docs/ux/layout-guidelines.md`.
 
+## Build
+
+After bumping dependency versions in `build.gradle[.kts]` files, run `./gradlew build` to trigger dependency verification. If source/src jar verification fails, add `<ignore-failure>` entries to `gradle/verification-metadata.xml` for `*-sources.jar` and `*-src.zip` artifacts. Commit the updated metadata.
+
 ## Eclipse Store data model
 
 - Use the default `fintrax.storage.path` by default. Set a worktree-specific path only to reproduce or isolate storage compatibility issues; do not share one writable store between incompatible model revisions.
