@@ -26,9 +26,3 @@ For UI layout or spacing changes, read `docs/ux/layout-guidelines.md`.
 - Keep renamed or removed classes available until stored references are migrated. `@Deprecated` does not migrate stored data.
 - Configure explicit mappings or custom legacy handlers before `EmbeddedStorage.start`; mark a type deleted only after verifying its instances are unreachable.
 - Back up before migrations. Test with a fixture written by the previous model version; verify migrated values and a subsequent restart.
-
-## Testing
-
-Run Gradle/TestFX checks serially; separate Gradle test processes can overwrite shared `ui/build/test-results/test` XML. Combine `--tests` filters into one invocation when possible.
-
-For changes under `ui/` (Java, FXML, or tests), read `docs/agents/ui-tests-podman.md`. Focused method, class, or package UI tests are allowed during implementation and review via `./scripts/ui-tests-podman.sh test <Gradle --tests pattern> [<pattern> ...]`; multiple patterns are allowed, and shell globs must be quoted. Do not run the full UI suite locally or wait on its GitHub PR check while PR review, Sonar analysis, or fixes are still in progress. After all review and Sonar findings are resolved and pushed, wait for the GitHub PR check running the full UI suite as the final verification before merge. Host-only TestFX runs are not a substitute. If Podman cannot run focused tests, state why; the final Linux/Xvfb CI check must pass. See the UI test guide for the Apple Silicon emulation caveat.
