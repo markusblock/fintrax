@@ -434,25 +434,25 @@ class SyncServiceTest {
     }
 
     @Test
-    void purposeSpacingInsideReferenceValueStillPreventsFallbackMatch() {
+    void purposeWhitespaceAnywhereDoesNotPreventFallbackMatch() {
         BankAccount account = createAccount();
         LocalDate bookingDate = LocalDate.of(2025, 4, 11);
         transactionService.createTransaction(Transaction.builder()
                 .accountId(account.getId()).checksum("NONREF")
-                .originalPayee("Sample Plan").purpose("EREF+INV 23 SVWZ+Monthly transfer")
+                .originalPayee("Sample Plan").purpose("REFERENCE AB 12 PAYMENT")
                 .amount(new BigDecimal("-15.00")).bookingDate(bookingDate).valueDate(bookingDate)
                 .build());
         bankingProtocol.transactions = List.of(Transaction.builder()
                 .accountId(account.getId()).checksum("fints:NONREF")
-                .originalPayee("Sample Plan").purpose("EREF+IN V23 SVWZ+Monthly transfer")
+                .originalPayee("Sample Plan").purpose("REFER ENCE AB12 PAYMENT")
                 .amount(new BigDecimal("-15.00")).bookingDate(bookingDate).valueDate(bookingDate)
                 .build());
 
         SyncResult result = syncService.syncAccount(account.getId(), "1234");
 
-        assertEquals(1, result.syncLog().getNewCount());
-        assertEquals(0, result.syncLog().getSkippedCount());
-        assertEquals(2, transactionService.getTransactionsByAccount(account.getId()).size());
+        assertEquals(0, result.syncLog().getNewCount());
+        assertEquals(1, result.syncLog().getSkippedCount());
+        assertEquals(1, transactionService.getTransactionsByAccount(account.getId()).size());
     }
 
     @Test

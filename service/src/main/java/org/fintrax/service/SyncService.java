@@ -32,15 +32,7 @@ import java.util.regex.Pattern;
 @Slf4j
 @Service
 public class SyncService {
-    // Common structured MT940/FinTS purpose markers; keep this explicit to avoid matching ordinary text like "BMW+".
-    private static final String PURPOSE_MARKER_PATTERN = "(?:"
-            + "eref|kref|mref|bref|rref|cred|debt|dbtr|cdtr|coam|oamt|svwz|purp|abwa|abwe|"
-            + "iban|bic|remi|sqtp|orcr|ormr|mdat|ddat|pref|nbtr|vacc|xref|exch|ocmt|chgs|intp|"
-            + "svcl|rejt|rtrn|refe|sdva|inda|ntav|ultc|ultd|ultb|roc|tr)\\+";
-    private static final Pattern WHITESPACE_BEFORE_PURPOSE_MARKER =
-            Pattern.compile("\\s+(?=" + PURPOSE_MARKER_PATTERN + ")");
-    private static final Pattern WHITESPACE_AFTER_PURPOSE_MARKER =
-            Pattern.compile("(" + PURPOSE_MARKER_PATTERN + ")\\s+");
+    private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
     private static final String ACTIVITY_DETAILS_MARKER = "\n[FINTRAX_SYNC_DETAILS]\n";
     private static final String DIAGNOSTIC_DETAILS_MARKER = "\n[FINTRAX_SYNC_DIAGNOSTICS]\n";
     private final StoreManager store;
@@ -399,9 +391,7 @@ public class SyncService {
     }
 
     private String normalizePurpose(String value) {
-        String result = normalizeText(value);
-        result = WHITESPACE_BEFORE_PURPOSE_MARKER.matcher(result).replaceAll("");
-        return WHITESPACE_AFTER_PURPOSE_MARKER.matcher(result).replaceAll("$1");
+        return WHITESPACE_PATTERN.matcher(normalizeText(value)).replaceAll("");
     }
 
     private boolean referencesCompatible(String stored, String received) {
