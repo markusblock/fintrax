@@ -27,10 +27,20 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
 public class SyncService {
+    // Common structured MT940/FinTS purpose markers; keep this explicit to avoid matching ordinary text like "BMW+".
+    private static final String PURPOSE_MARKER_PATTERN = "(?:"
+            + "eref|kref|mref|bref|rref|cred|debt|dbtr|cdtr|coam|oamt|svwz|purp|abwa|abwe|"
+            + "iban|bic|remi|sqtp|orcr|ormr|mdat|ddat|pref|nbtr|vacc|xref|exch|ocmt|chgs|intp|"
+            + "svcl|rejt|rtrn|refe|sdva|inda|ntav|ultc|ultd|ultb|roc|tr)\\+";
+    private static final Pattern WHITESPACE_BEFORE_PURPOSE_MARKER =
+            Pattern.compile("\\s+(?=" + PURPOSE_MARKER_PATTERN + ")");
+    private static final Pattern WHITESPACE_AFTER_PURPOSE_MARKER =
+            Pattern.compile("(" + PURPOSE_MARKER_PATTERN + ")\\s+");
     private static final String ACTIVITY_DETAILS_MARKER = "\n[FINTRAX_SYNC_DETAILS]\n";
     private static final String DIAGNOSTIC_DETAILS_MARKER = "\n[FINTRAX_SYNC_DIAGNOSTICS]\n";
     private final StoreManager store;
@@ -235,12 +245,31 @@ public class SyncService {
 
         for (Transaction fetched : fetchedTransactions) {
             throwIfCancelled(cancellationRequested);
-            Transaction existing = localTransactions.stream()
-                    .filter(candidate -> !matchedTransactions.contains(candidate)
-                            || sameChecksum(candidate, fetched))
-                    .filter(candidate -> matches(candidate, fetched))
-                    .findFirst()
-                    .orElse(null);
+            List<TransactionMatch> matchingCandidates = new ArrayList<>();
+            for (Transaction candidate : localTransactions) {
+                if (matchedTransactions.contains(candidate) && !sameChecksum(candidate, fetched)) {
+                    continue;
+                }
+                TransactionMatch match = matchCandidate(candidate, fetched);
+                if (match != null) {
+                    matchingCandidates.add(match);
+                }
+            }
+
+            List<TransactionMatch> checksumMatches = matchingCandidates.stream()
+                    .filter(TransactionMatch::checksumMatch)
+                    .toList();
+            List<TransactionMatch> preferredCandidates = checksumMatches.isEmpty()
+                    ? matchingCandidates : checksumMatches;
+            Transaction existing = preferredCandidates.size() == 1
+                    ? preferredCandidates.getFirst().transaction() : null;
+            boolean ambiguousMatch = preferredCandidates.size() > 1;
+
+            if (ambiguousMatch) {
+                log.warn("Multiple possible bank transaction matches for account {} on {} ({} candidates); "
+                                + "importing as new",
+                        accountId, fetched.getBookingDate(), preferredCandidates.size());
+            }
 
             if (existing == null) {
                 Transaction created = transactionService.createTransaction(fetched);
@@ -340,15 +369,21 @@ public class SyncService {
                 || Thread.currentThread().isInterrupted();
     }
 
-    private boolean matches(Transaction stored, Transaction received) {
+    private TransactionMatch matchCandidate(Transaction stored, Transaction received) {
         String storedChecksum = normalizeChecksum(stored.getChecksum());
         String receivedChecksum = normalizeChecksum(received.getChecksum());
         if (storedChecksum != null && receivedChecksum != null) {
-            return storedChecksum.equals(receivedChecksum)
-                || matchesByFields(stored, received);
+            if (storedChecksum.equals(receivedChecksum)) {
+                return new TransactionMatch(stored, true);
+            }
+            return matchesByFields(stored, received)
+                    ? new TransactionMatch(stored, false)
+                    : null;
         }
 
-        return matchesByFields(stored, received);
+        return matchesByFields(stored, received)
+                ? new TransactionMatch(stored, false)
+                : null;
     }
 
     private boolean matchesByFields(Transaction stored, Transaction received) {
@@ -357,10 +392,23 @@ public class SyncService {
                 && received.getAmount() != null
                 && stored.getAmount().compareTo(received.getAmount()) == 0
                 && normalizeText(stored.getOriginalPayee()).equals(normalizeText(received.getOriginalPayee()))
-                && normalizeText(stored.getPurpose()).equals(normalizeText(received.getPurpose()))
-                && java.util.Objects.equals(
-                        normalizeText(stored.getEndToEndId()),
-                        normalizeText(received.getEndToEndId()));
+                && normalizePurpose(stored.getPurpose()).equals(normalizePurpose(received.getPurpose()))
+                && referencesCompatible(stored.getEndToEndId(), received.getEndToEndId())
+                && referencesCompatible(stored.getMandateId(), received.getMandateId())
+                && referencesCompatible(stored.getCreditorId(), received.getCreditorId());
+    }
+
+    private String normalizePurpose(String value) {
+        String result = normalizeText(value);
+        result = WHITESPACE_BEFORE_PURPOSE_MARKER.matcher(result).replaceAll("");
+        return WHITESPACE_AFTER_PURPOSE_MARKER.matcher(result).replaceAll("$1");
+    }
+
+    private boolean referencesCompatible(String stored, String received) {
+        String normalizedStored = normalizeText(stored);
+        String normalizedReceived = normalizeText(received);
+        return normalizedStored.isEmpty() || normalizedReceived.isEmpty()
+                || normalizedStored.equals(normalizedReceived);
     }
 
     private boolean sameChecksum(Transaction first, Transaction second) {
@@ -374,10 +422,10 @@ public class SyncService {
         }
         String result = checksum.trim();
         // Hibiscus stores plain BigIntegers; FinTS source prefixes with "fints:"
-        if (result.startsWith("fints:")) {
-            result = result.substring(6);
+        if (result.regionMatches(true, 0, "fints:", 0, 6)) {
+            result = result.substring(6).trim();
         }
-        return result;
+        return "NONREF".equalsIgnoreCase(result) ? null : result;
     }
 
     private String normalizeText(String value) {
@@ -533,6 +581,9 @@ public class SyncService {
             }
             return undated.isEmpty() ? dated : dated + ", " + undated;
         }
+    }
+
+    private record TransactionMatch(Transaction transaction, boolean checksumMatch) {
     }
 
     private record SyncDiagnostics(int withChecksumCount, int undatedCount, LocalDate minBookingDate,
