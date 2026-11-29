@@ -279,7 +279,9 @@ class RulesControllerTest extends AbstractUITest {
         TableColumn<?, ?> categoryColumn = transactions.getColumns().stream()
                 .filter(column -> I18n.get("col.category").equals(column.getText()))
                 .findFirst().orElseThrow();
-        assertEquals(proposedCategory.getName(), cellForTransaction(transactions, categoryColumn, transaction).getText());
+        TableCell<?, ?> categoryCell = cellForTransaction(transactions, categoryColumn, transaction);
+        Label categoryLabel = (Label) categoryCell.getGraphic().lookup(".label");
+        assertEquals(proposedCategory.getName(), categoryLabel.getText());
     }
 
     @Test
@@ -542,7 +544,7 @@ class RulesControllerTest extends AbstractUITest {
     }
 
     @Test
-    void doubleClickingReadOnlyRuleCategoryOpensDetailsBelowTable() {
+    void doubleClickingInteractiveRuleCategoryDoesNotOpenDetails() {
         TableView<Rule> ruleTable = lookup("#ruleTable").query();
         Rule selectedRule = ruleTable.getItems().stream()
                 .filter(rule -> rule.getName().equals(ruleName)).findFirst().orElseThrow();
@@ -573,12 +575,11 @@ class RulesControllerTest extends AbstractUITest {
                 new PickResult(categoryCell, 1, 1))));
         WaitForAsyncUtils.waitForFxEvents();
 
-        assertTrue(lookup("#detailPanel").query().isVisible());
-        assertEquals(currentCategory.getName(), lookup("#categoryValue").queryLabeled().getText());
+        assertFalse(lookup("#detailPanel").query().isVisible());
     }
 
     @Test
-    void doubleClickingReadOnlyRuleLabelsOpensDetailsBelowTable() {
+    void doubleClickingInteractiveRuleLabelsDoesNotOpenDetails() {
         TableView<Rule> ruleTable = lookup("#ruleTable").query();
         Rule selectedRule = ruleTable.getItems().stream()
                 .filter(rule -> rule.getName().equals(ruleName)).findFirst().orElseThrow();
@@ -598,7 +599,7 @@ class RulesControllerTest extends AbstractUITest {
                 new PickResult(labelsCell, 1, 1))));
         WaitForAsyncUtils.waitForFxEvents();
 
-        assertTrue(lookup("#detailPanel").query().isVisible());
+        assertFalse(lookup("#detailPanel").query().isVisible());
     }
 
     @Test
