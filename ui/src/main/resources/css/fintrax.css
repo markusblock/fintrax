@@ -797,7 +797,7 @@
 }
 
 .sync-progress-account-toggle:hover {
-    -fx-background-color: -color-bg-muted;
+    -fx-background-color: -color-neutral-muted;
 }
 
 .sync-progress-account-name {

@@ -371,7 +371,10 @@ class BankAccountsControllerTest extends AbstractUITest {
 
         SyncLog syncLog = SyncLog.builder().bankAccountId(account.getId()).status(SyncStatus.SUCCESS)
                 .newCount(9).skippedCount(3).build();
-        progressDialog.finishAccount(new SyncResult(syncLog, List.of()));
+        LocalDate minFetchedDate = LocalDate.of(2026, 3, 1);
+        LocalDate maxFetchedDate = LocalDate.of(2026, 3, 20);
+        progressDialog.finishAccount(new SyncResult(syncLog, List.of(), false,
+                minFetchedDate, maxFetchedDate));
         WaitForAsyncUtils.waitForFxEvents();
         assertEquals(I18n.get("message.sync.progress.overview.single", 1, 1, 0, 0),
                 ((Label) dialogRoot.lookup("#syncProgressOverview")).getText());
@@ -381,6 +384,13 @@ class BankAccountsControllerTest extends AbstractUITest {
                     "#syncProgressStatus_" + account.getId() + "_" + stage.name()))
                     .getIconLiteral());
         }
+        String downloadedWithDateRange = I18n.get("message.sync.progress.downloadedWithDateRange",
+                I18n.get("message.sync.progress.downloaded", 12),
+                I18n.get("message.sync.progress.dateRange", minFetchedDate, maxFetchedDate));
+        assertEquals(downloadedWithDateRange, ((Label) dialogRoot.lookup(
+                "#syncProgressResult_" + account.getId() + "_DATA_RETRIEVAL")).getText());
+        assertEquals("", ((Label) dialogRoot.lookup(
+                "#syncProgressDetail_" + account.getId())).getText());
         assertFalse(dialogRoot.lookup("#syncProgressAccountBody_" + account.getId()).isVisible());
         clickOn("#syncReportCloseButton");
         assertTrue(cancelled.get());

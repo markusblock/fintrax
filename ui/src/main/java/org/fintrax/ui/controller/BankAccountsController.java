@@ -366,7 +366,11 @@ public class BankAccountsController {
                 if (isSyncCancellationRequested(cancellationRequested)) return false;
                 log.warn("Bank sync failed for account {}", account.getId());
                 failures.put(account.getId(), I18n.get(SAFE_SYNC_FAILURE_MESSAGE_KEY));
-                progressDialog.failAccount(account.getId(), I18n.get(SAFE_SYNC_FAILURE_MESSAGE_KEY));
+                SyncLog failLog = SyncLog.builder()
+                        .bankAccountId(account.getId())
+                        .errorMessage(I18n.get(SAFE_SYNC_FAILURE_MESSAGE_KEY))
+                        .status(org.fintrax.model.SyncStatus.FAILED).build();
+                progressDialog.failAccount(new SyncResult(failLog, List.of()));
             }
         }
         return true;
@@ -405,7 +409,11 @@ public class BankAccountsController {
                     return;
                 }
                 log.warn("Bank sync failed for account {}", accountId);
-                progressDialog.failAccount(accountId, I18n.get(SAFE_SYNC_FAILURE_MESSAGE_KEY));
+                SyncLog failLog = SyncLog.builder()
+                        .bankAccountId(accountId)
+                        .errorMessage(I18n.get(SAFE_SYNC_FAILURE_MESSAGE_KEY))
+                        .status(org.fintrax.model.SyncStatus.FAILED).build();
+                progressDialog.failAccount(new SyncResult(failLog, List.of()));
                 Platform.runLater(() -> {
                     loadSyncLogs();
                     showSyncReport(List.of(), Map.of(accountId, I18n.get(SAFE_SYNC_FAILURE_MESSAGE_KEY)),

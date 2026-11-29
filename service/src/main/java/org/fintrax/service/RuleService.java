@@ -370,6 +370,26 @@ public class RuleService {
         log.info("Reordered {} rules", ruleIds.size());
     }
 
+    public void swapRulePriorities(Long firstRuleId, Long secondRuleId) {
+        Rule first = store.getRule(firstRuleId);
+        Rule second = store.getRule(secondRuleId);
+        if (first == null || second == null) {
+            throw new IllegalArgumentException("Both rules must exist to swap priorities");
+        }
+        if (Objects.equals(firstRuleId, secondRuleId)) {
+            return;
+        }
+
+        int firstPriority = first.getPriority();
+        int secondPriority = second.getPriority();
+        first.setPriority(secondPriority);
+        second.setPriority(firstPriority);
+        store.store(first);
+        store.store(second);
+        log.info("Swapped priority for rule {} from {} to {} and rule {} from {} to {}",
+                firstRuleId, firstPriority, secondPriority, secondRuleId, secondPriority, firstPriority);
+    }
+
     public int previewRule(Long ruleId) {
         Rule rule = store.getRule(ruleId);
         if (rule == null) {
