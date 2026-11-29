@@ -20,7 +20,11 @@ For UI layout or spacing changes, read `docs/ux/layout-guidelines.md`.
 
 ## Build
 
-After bumping dependency versions in `build.gradle[.kts]` files, run `./gradlew build` to trigger dependency verification. If source/src jar verification fails, add `<ignore-failure>` entries to `gradle/verification-metadata.xml` for `*-sources.jar` and `*-src.zip` artifacts. Commit the updated metadata.
+- After dependency version changes, update and review `gradle/verification-metadata.xml`.
+- Generate checksums with `./gradlew --write-verification-metadata sha256 <resolving-task>`; choose a task/configuration that resolves the failing artifacts.
+- For IDE/plugin artifacts no project task resolves, compare SHA-256 from the reported repository with canonical upstream, then add the exact checksum under the matching component/artifact.
+- Prefer checksums for IDE-only sources, Javadoc, and Gradle source archives; when impractical, narrowly trust filenames via `<trusted-artifacts>` inside `<configuration>`.
+- Validate with the failed task/configuration and re-sync the IDE when needed. Never use unsupported `<ignore-failure>` metadata.
 
 ## Eclipse Store data model
 
