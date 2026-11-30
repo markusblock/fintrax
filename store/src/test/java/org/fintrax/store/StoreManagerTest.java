@@ -55,10 +55,7 @@ class StoreManagerTest {
 
     @Test
     void refusesToOpenStorageAlreadyInUse() throws Exception {
-        // When fintrax.storage.skip-lock=true (test optimization), Eclipse Store throws
-        // StorageExceptionInitialization instead of StorageAlreadyInUseException;
-        // both are equivalent — storage cannot be opened by a second manager.
-        assertThrows(Exception.class,
+        assertThrows(StorageAlreadyInUseException.class,
                 () -> new StoreManager(tempDir));
     }
 
