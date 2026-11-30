@@ -1,58 +1,28 @@
 package org.fintrax.service;
 
-import org.fintrax.service.PersistenceService;
-
-import org.fintrax.service.ProductionPersistence;
-
-import org.fintrax.store.StoreManager;
-
 import org.fintrax.model.*;
-
-import org.junit.jupiter.api.AfterEach;
 
 import org.junit.jupiter.api.BeforeEach;
 
 import org.junit.jupiter.api.Test;
-
-import java.nio.file.Files;
-
-import java.nio.file.Path;
-
-import java.util.Comparator;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CategoryServiceTest {
-    private Path tempDir;
-
-    private StoreManager store;
-        private PersistenceService persistence;
+    private InMemoryPersistence persistence;
 
 private ActivityLogger activityLogger;
 
     private CategoryService categoryService;
 
     @BeforeEach
-    void setUp() throws Exception {
-        tempDir = Files.createTempDirectory("fintrax-test");
-
-        store = new StoreManager(tempDir);
-        persistence = new ProductionPersistence(store);
-
-        persistence = new ProductionPersistence(store);
+    void setUp() {
+        persistence = new InMemoryPersistence();
         activityLogger = new ActivityLogger(persistence);
 
         categoryService = new CategoryService(persistence, activityLogger);
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        persistence.shutdown();
-        Files.walk(tempDir).sorted(Comparator.reverseOrder()).forEach(p -> {
-            try { Files.delete(p); } catch (Exception e) {}
-        });
     }
 
     @Test
