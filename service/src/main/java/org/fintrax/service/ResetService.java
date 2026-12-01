@@ -2,23 +2,22 @@ package org.fintrax.service;
 
 import org.fintrax.fintx.PinStorage;
 import org.fintrax.store.ResetGroup;
-import org.fintrax.store.StoreManager;
 import org.springframework.stereotype.Service;
 
 import java.util.Set;
 
 @Service
 public class ResetService {
-    private final StoreManager storeManager;
+    private final PersistenceService persistence;
     private final PinStorage pinStorage;
 
-    public ResetService(StoreManager storeManager, PinStorage pinStorage) {
-        this.storeManager = storeManager;
+    public ResetService(PersistenceService persistence, PinStorage pinStorage) {
+        this.persistence = persistence;
         this.pinStorage = pinStorage;
     }
 
     public void reset(Set<ResetGroup> groups) {
-        storeManager.reset(groups);
+        persistence.reset(groups);
         if (groups.contains(ResetGroup.STORED_CREDENTIALS)) {
             pinStorage.clearAll();
         }

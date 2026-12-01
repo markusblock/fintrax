@@ -3,7 +3,6 @@ package org.fintrax.service;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.store.FintraxProperties;
-import org.fintrax.store.StoreManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -38,7 +37,7 @@ public class BackupService implements AutoCloseable {
             "\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}-[0-9a-fA-F-]{36}");
     private static final DateTimeFormatter SNAPSHOT_TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH-mm-ss-SSS");
 
-    private final StoreManager storeManager;
+    private final PersistenceService persistence;
     private final FintraxProperties configuration;
     private final Clock clock;
     private final ScheduledExecutorService executor;
@@ -48,12 +47,12 @@ public class BackupService implements AutoCloseable {
 
     /** Creates the startup backup coordinator using the system's local clock. */
     @Autowired
-    public BackupService(StoreManager storeManager, FintraxProperties configuration) {
-        this(storeManager, configuration, Clock.systemDefaultZone());
+    public BackupService(PersistenceService persistence, FintraxProperties configuration) {
+        this(persistence, configuration, Clock.systemDefaultZone());
     }
 
-    BackupService(StoreManager storeManager, FintraxProperties configuration, Clock clock) {
-        this.storeManager = storeManager;
+    BackupService(PersistenceService persistence, FintraxProperties configuration, Clock clock) {
+        this.persistence = persistence;
         this.configuration = configuration;
         this.clock = clock;
         this.executor = Executors.newSingleThreadScheduledExecutor(task -> {
@@ -110,7 +109,7 @@ public class BackupService implements AutoCloseable {
             return;
         }
         try {
-            if (storeManager.isAcceptingTasks()) {
+            if (persistence.readyToRead()) {
                 return;
             }
         } catch (RuntimeException exception) {
@@ -143,7 +142,7 @@ public class BackupService implements AutoCloseable {
             removeIncompleteSnapshots(snapshotsDirectory);
             Files.createDirectories(snapshotsDirectory);
             Files.createDirectory(incompleteSnapshot);
-            storeManager.createFullBackup(incompleteSnapshot);
+            persistence.createFullBackup(incompleteSnapshot);
             moveSnapshot(incompleteSnapshot, completedSnapshot);
             enforceRetention(snapshotsDirectory);
             log.info("Created local data backup at {}", completedSnapshot);

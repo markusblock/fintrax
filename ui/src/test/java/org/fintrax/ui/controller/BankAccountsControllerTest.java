@@ -21,13 +21,13 @@ import org.fintrax.service.ActivityLogger;
 import org.fintrax.service.AccountService;
 import org.fintrax.service.BankService;
 import org.fintrax.service.CategoryService;
+import org.fintrax.service.PersistenceService;
 import org.fintrax.service.RuleService;
 import org.fintrax.service.SyncProgress;
 import org.fintrax.service.SyncResult;
 import org.fintrax.service.SyncService;
 import org.fintrax.service.TransactionRulePreview;
 import org.fintrax.service.TransactionService;
-import org.fintrax.store.StoreManager;
 import org.fintrax.ui.AbstractUITest;
 import org.fintrax.ui.FintraxUI;
 import org.fintrax.ui.ViewLoader;
@@ -222,7 +222,7 @@ class BankAccountsControllerTest extends AbstractUITest {
         try {
             AccountService accountService = applicationContext.getBean(AccountService.class);
             BankService bankService = applicationContext.getBean(BankService.class);
-            StoreManager store = applicationContext.getBean(StoreManager.class);
+            PersistenceService persistence = applicationContext.getBean(PersistenceService.class);
             ActivityLogger activityLogger = applicationContext.getBean(ActivityLogger.class);
             BankAccount otherBankAccount = accountService.createAccount("DE12500105170648489890", null,
                     "Other Bank", "User", AccountType.GIRO, null);
@@ -230,7 +230,7 @@ class BankAccountsControllerTest extends AbstractUITest {
             failedAccount.setBankId(999L);
             otherBankAccount.setBankId(1000L);
             List<Long> attemptedAccountIds = new ArrayList<>();
-            SyncService authenticationFailingSyncService = new SyncService(store,
+            SyncService authenticationFailingSyncService = new SyncService(persistence,
                     applicationContext.getBean(BankingProtocol.class),
                     applicationContext.getBean(TransactionService.class), accountService, activityLogger, bankService) {
                 @Override
