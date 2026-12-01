@@ -721,9 +721,7 @@ public class RulesController {
         int destination = index + offset;
         if (index < 0 || destination < 0 || destination >= ruleData.size()) return;
 
-        List<Long> ids = ruleData.stream().map(Rule::getId).collect(Collectors.toCollection(ArrayList::new));
-        Collections.swap(ids, index, destination);
-        ruleService.reorderRules(ids);
+        ruleService.swapRulePriorities(rule.getId(), ruleData.get(destination).getId());
         reloadRulesAndSelect(rule.getId());
     }
 

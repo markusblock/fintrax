@@ -44,6 +44,7 @@ public class ActivityLogController {
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final String COLUMN_CONFIG_KEY = "activity.log.columns";
     private static final String INVALID_DATE_STYLE_CLASS = "invalid-date";
+    private static final String SYNC_DETAILS_MARKER = "\n[FINTRAX_SYNC_DETAILS]\n";
     private static final String DIAGNOSTIC_DETAILS_MARKER = "\n[FINTRAX_SYNC_DIAGNOSTICS]\n";
     private static final List<String> LEGACY_STACK_TRACE_HEADERS = List.of(
             "\nSanitized stack trace:", "\nBereinigter Stacktrace:");
@@ -314,7 +315,21 @@ public class ActivityLogController {
         if (description == null) {
             return "";
         }
+        int syncDetailsStart = description.indexOf(SYNC_DETAILS_MARKER);
         int diagnosticsStart = description.indexOf(DIAGNOSTIC_DETAILS_MARKER);
+        if (syncDetailsStart >= 0) {
+            String summary = description.substring(0, syncDetailsStart).stripTrailing();
+            int detailsEnd = diagnosticsStart > syncDetailsStart ? diagnosticsStart : description.length();
+            String details = description.substring(syncDetailsStart + SYNC_DETAILS_MARKER.length(), detailsEnd)
+                    .strip();
+            String result = summary + "\n\n" + I18n.get("activity.sync.detailsHeading") + "\n" + details;
+            if (diagnosticsStart > syncDetailsStart) {
+                String diagnostics = description.substring(
+                        diagnosticsStart + DIAGNOSTIC_DETAILS_MARKER.length()).stripLeading();
+                result += "\n\n" + I18n.get("activity.sync.diagnosticsHeading") + "\n" + diagnostics;
+            }
+            return result;
+        }
         if (diagnosticsStart < 0) {
             return description;
         }
@@ -324,12 +339,13 @@ public class ActivityLogController {
     }
 
     private int diagnosticDetailsStart(String description) {
-        int diagnosticsStart = description.indexOf(DIAGNOSTIC_DETAILS_MARKER);
-        if (diagnosticsStart >= 0) {
-            return diagnosticsStart;
-        }
-        return LEGACY_STACK_TRACE_HEADERS.stream()
+        int legacyStart = LEGACY_STACK_TRACE_HEADERS.stream()
                 .mapToInt(description::indexOf)
+                .filter(index -> index >= 0)
+                .min()
+                .orElse(-1);
+        return Arrays.stream(new int[]{description.indexOf(SYNC_DETAILS_MARKER),
+                        description.indexOf(DIAGNOSTIC_DETAILS_MARKER), legacyStart})
                 .filter(index -> index >= 0)
                 .min()
                 .orElse(-1);

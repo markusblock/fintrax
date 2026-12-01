@@ -91,6 +91,31 @@ class ActivityLogControllerTest extends AbstractUITest {
     }
 
     @Test
+    void activityLogTableShowsSyncHeadlineWithoutDetailBlock() {
+        long id = System.nanoTime();
+        ActivityLog log = ActivityLog.builder().id(id).timestamp(LocalDateTime.now())
+                .action(ActivityAction.SYNC).entityType(EntityType.ACCOUNT).entityId(1L)
+                .description("Bank-Synchronisierung abgeschlossen.\n[FINTRAX_SYNC_DETAILS]\n"
+                        + "Erfasste Transaktionen: 493, Neu importiert: 0, Bereits bekannt: 493\n"
+                        + "Erfasster Datumsbereich: 2026-08-31 bis 2026-12-09")
+                .build();
+        StoreManager store = applicationContext.getBean(StoreManager.class);
+        store.getRoot().getActivityLogs().add(log);
+        store.store(store.getRoot().getActivityLogs());
+
+        TableView<ActivityLog> table = lookup("#logTable").query();
+        table.getItems().add(log);
+        ActivityLog visibleLog = table.getItems().stream().filter(item -> item.getId().equals(id))
+                .findFirst().orElseThrow();
+        TableColumn<ActivityLog, ?> descriptionColumn = table.getColumns().stream()
+                .filter(column -> I18n.get("col.description").equals(column.getText()))
+                .findFirst().orElseThrow();
+
+        assertEquals("Bank-Synchronisierung abgeschlossen.",
+                descriptionColumn.getCellObservableValue(visibleLog).getValue());
+    }
+
+    @Test
     void timestampSortDefaultsToNewestAndPersistsAcrossViewReload() throws Exception {
         String sortSettingKey = "activity.log.columns.sort";
         SettingsService settingsService = applicationContext.getBean(SettingsService.class);

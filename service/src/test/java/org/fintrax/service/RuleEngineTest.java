@@ -147,6 +147,23 @@ private ActivityLogger activityLogger;
     }
 
     @Test
+    void swappingRulePrioritiesOnlyChangesTheTwoSelectedRules() {
+        Rule first = ruleService.createRule("First", List.of(), List.of());
+        Rule previous = ruleService.createRule("Previous", List.of(), List.of());
+        Rule selected = ruleService.createRule("Selected", List.of(), List.of());
+        first.setPriority(10);
+        previous.setPriority(30);
+        selected.setPriority(50);
+        store.store(store.getRoot().getRules());
+
+        ruleService.swapRulePriorities(previous.getId(), selected.getId());
+
+        assertEquals(10, ruleService.getRule(first.getId()).orElseThrow().getPriority());
+        assertEquals(50, ruleService.getRule(previous.getId()).orElseThrow().getPriority());
+        assertEquals(30, ruleService.getRule(selected.getId()).orElseThrow().getPriority());
+    }
+
+    @Test
     void operatorOrdinalsRemainCompatibleWithPersistedRules() {
         assertEquals(0, Operator.CONTAINS.ordinal());
 
