@@ -1,7 +1,5 @@
 package org.fintrax.service;
 
-import org.fintrax.service.ProductionPersistence;
-
 import org.fintrax.store.FintraxProperties;
 
 import org.fintrax.store.StoreManager;
@@ -37,14 +35,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import org.fintrax.service.PersistenceService;
 
-class BackupServiceTest {
+class BackupServiceIntegrationTest {
     @TempDir
     Path tempDir;
 
     private StoreManager storeManager;
-        private PersistenceService persistence;
+    private PersistenceService persistence;
 
     private BackupService backupService;
 
@@ -69,8 +66,6 @@ class BackupServiceTest {
         Path backupPath = tempDir.resolve("backups");
 
         storeManager = new StoreManager(storagePath);
-        persistence = new ProductionPersistence(storeManager);
-
         persistence = new ProductionPersistence(storeManager);
         FintraxProperties configuration = configuration(storagePath, backupPath);
 
@@ -102,8 +97,6 @@ class BackupServiceTest {
         storeManager = new StoreManager(storagePath);
         persistence = new ProductionPersistence(storeManager);
 
-        persistence = new ProductionPersistence(storeManager);
-
         backupService = new BackupService(persistence, configuration(storagePath, backupPath), fixedClock());
 
         backupService.start(ignored -> { }).get();
@@ -125,8 +118,6 @@ class BackupServiceTest {
         storeManager = new StoreManager(storagePath);
         persistence = new ProductionPersistence(storeManager);
 
-        persistence = new ProductionPersistence(storeManager);
-
         storeManager.shutdown();
 
         backupService = new BackupService(persistence, configuration(storagePath, backupPath), fixedClock());
@@ -143,8 +134,6 @@ class BackupServiceTest {
         Path storagePath = tempDir.resolve("active");
 
         storeManager = new StoreManager(storagePath);
-        persistence = new ProductionPersistence(storeManager);
-
         persistence = new ProductionPersistence(storeManager);
         FintraxProperties configuration = configuration(storagePath, storagePath.resolve("backups"));
 
@@ -168,8 +157,6 @@ class BackupServiceTest {
         Files.writeString(incompleteSnapshot.resolve("partial"), "unfinished");
 
         storeManager = new StoreManager(storagePath);
-        persistence = new ProductionPersistence(storeManager);
-
         persistence = new ProductionPersistence(storeManager);
 
         backupService = new BackupService(persistence, configuration(storagePath, backupPath), fixedClock());

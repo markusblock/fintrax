@@ -2,8 +2,6 @@ package org.fintrax.service;
 
 import org.fintrax.model.*;
 
-import org.fintrax.store.StoreManager;
-
 import org.junit.jupiter.api.AfterEach;
 
 import org.junit.jupiter.api.Test;
@@ -27,8 +25,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
-import org.fintrax.service.PersistenceService;
-import org.fintrax.service.ProductionPersistence;
 
 class RuleArchiveServiceTest {
     private final List<Fixture> fixtures = new ArrayList<>();
@@ -268,8 +264,6 @@ class RuleArchiveServiceTest {
     private static class Fixture implements AutoCloseable {
         private final Path directory;
 
-        private final StoreManager store;
-
         private final PersistenceService persistence;
 
         private final RuleService ruleService;
@@ -290,8 +284,7 @@ class RuleArchiveServiceTest {
 
         private Fixture(boolean shiftIds, boolean omitCategory) throws Exception {
             directory = Files.createTempDirectory("fintrax-rule-archive-test");
-            store = new StoreManager(directory);
-            persistence = new ProductionPersistence(store);
+            persistence = new InMemoryPersistence();
             ActivityLogger activityLogger = new ActivityLogger(persistence);
             RuleEngine ruleEngine = new RuleEngine(persistence, activityLogger);
 

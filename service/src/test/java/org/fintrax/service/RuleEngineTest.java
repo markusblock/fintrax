@@ -1,14 +1,6 @@
 package org.fintrax.service;
 
-import org.fintrax.service.PersistenceService;
-
-import org.fintrax.service.ProductionPersistence;
-
-import org.fintrax.store.StoreManager;
-
 import org.fintrax.model.*;
-
-import org.junit.jupiter.api.AfterEach;
 
 import org.junit.jupiter.api.BeforeEach;
 
@@ -16,13 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
-import java.nio.file.Files;
-
-import java.nio.file.Path;
-
 import java.time.LocalDate;
-
-import java.util.Comparator;
 
 import java.util.HashSet;
 
@@ -35,12 +21,8 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RuleEngineTest {
-    private Path tempDir;
-
-    private StoreManager store;
-        private PersistenceService persistence;
-
-private ActivityLogger activityLogger;
+    private InMemoryPersistence persistence;
+    private ActivityLogger activityLogger;
 
     private RuleEngine ruleEngine;
 
@@ -55,13 +37,8 @@ private ActivityLogger activityLogger;
     private LabelService labelService;
 
     @BeforeEach
-    void setUp() throws Exception {
-        tempDir = Files.createTempDirectory("fintrax-test");
-
-        store = new StoreManager(tempDir);
-        persistence = new ProductionPersistence(store);
-
-        persistence = new ProductionPersistence(store);
+    void setUp() {
+        persistence = new InMemoryPersistence();
         activityLogger = new ActivityLogger(persistence);
 
         ruleEngine = new RuleEngine(persistence, activityLogger);
@@ -75,14 +52,6 @@ private ActivityLogger activityLogger;
         categoryService = new CategoryService(persistence, activityLogger);
 
         labelService = new LabelService(persistence, activityLogger);
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        persistence.shutdown();
-        Files.walk(tempDir).sorted(Comparator.reverseOrder()).forEach(p -> {
-            try { Files.delete(p); } catch (Exception e) {}
-        });
     }
 
     @Test
@@ -154,8 +123,6 @@ private ActivityLogger activityLogger;
         first.setPriority(10);
         previous.setPriority(30);
         selected.setPriority(50);
-        store.store(store.getRoot().getRules());
-
         ruleService.swapRulePriorities(previous.getId(), selected.getId());
 
         assertEquals(10, ruleService.getRule(first.getId()).orElseThrow().getPriority());

@@ -13,9 +13,11 @@ import java.util.Collection;
 import java.util.Objects;
 import java.util.Set;
 
-final class InMemoryPersistence implements PersistenceService {
+public final class InMemoryPersistence implements PersistenceService {
     private final DataRoot root = new DataRoot();
     private boolean shutdown;
+
+    public InMemoryPersistence() {}
 
     @Override
     public DataRoot root() {

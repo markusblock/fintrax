@@ -1,16 +1,8 @@
 package org.fintrax.service;
 
-import org.fintrax.service.PersistenceService;
-
-import org.fintrax.service.ProductionPersistence;
-
-import org.fintrax.store.StoreManager;
-
 import org.fintrax.config.I18n;
 
 import org.fintrax.model.*;
-
-import org.junit.jupiter.api.AfterEach;
 
 import org.junit.jupiter.api.BeforeEach;
 
@@ -18,17 +10,11 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
-import java.nio.file.Files;
-
-import java.nio.file.Path;
-
 import java.time.LocalDate;
 
 import java.time.format.DateTimeFormatter;
 
 import java.time.format.FormatStyle;
-
-import java.util.Comparator;
 
 import java.util.List;
 
@@ -39,12 +25,8 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TransactionServiceTest {
-    private Path tempDir;
-
-    private StoreManager store;
-        private PersistenceService persistence;
-
-private ActivityLogger activityLogger;
+    private InMemoryPersistence persistence;
+    private ActivityLogger activityLogger;
 
     private TransactionService transactionService;
 
@@ -55,13 +37,8 @@ private ActivityLogger activityLogger;
     private LabelService labelService;
 
     @BeforeEach
-    void setUp() throws Exception {
-        tempDir = Files.createTempDirectory("fintrax-test");
-
-        store = new StoreManager(tempDir);
-        persistence = new ProductionPersistence(store);
-
-        persistence = new ProductionPersistence(store);
+    void setUp() {
+        persistence = new InMemoryPersistence();
         activityLogger = new ActivityLogger(persistence);
 
         transactionService = new TransactionService(persistence, activityLogger);
@@ -71,14 +48,6 @@ private ActivityLogger activityLogger;
         categoryService = new CategoryService(persistence, activityLogger);
 
         labelService = new LabelService(persistence, activityLogger);
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        persistence.shutdown();
-        Files.walk(tempDir).sorted(Comparator.reverseOrder()).forEach(p -> {
-            try { Files.delete(p); } catch (Exception e) {}
-        });
     }
 
     @Test
@@ -104,12 +73,10 @@ private ActivityLogger activityLogger;
     }
 
     @Test
-    void createTransactionAllocatesIdAfterTransactionsImportedDirectlyIntoStore() {
+    void createTransactionAllocatesIdAfterTransactionIsAddedDirectlyToRoot() {
         Transaction hibiscusImported = Transaction.builder().id(1L).originalPayee("Imported").build();
 
         persistence.root().getTransactions().add(hibiscusImported);
-
-        persistence.save(persistence.root().getTransactions());
 
         Transaction synced = transactionService.createTransaction(
                 Transaction.builder().originalPayee("Synced").build());
