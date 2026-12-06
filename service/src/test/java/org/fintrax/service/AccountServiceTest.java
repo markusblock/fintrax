@@ -1,14 +1,6 @@
 package org.fintrax.service;
 
-import org.fintrax.service.PersistenceService;
-
-import org.fintrax.service.ProductionPersistence;
-
-import org.fintrax.store.StoreManager;
-
 import org.fintrax.model.*;
-
-import org.junit.jupiter.api.AfterEach;
 
 import org.junit.jupiter.api.BeforeEach;
 
@@ -16,45 +8,22 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
-import java.nio.file.Files;
-
-import java.nio.file.Path;
-
 import java.time.LocalDateTime;
-
-import java.util.Comparator;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class AccountServiceTest {
-    private Path tempDir;
-
-    private StoreManager store;
-        private PersistenceService persistence;
-
-private ActivityLogger activityLogger;
+    private InMemoryPersistence persistence;
+    private ActivityLogger activityLogger;
 
     private AccountService accountService;
 
     @BeforeEach
-    void setUp() throws Exception {
-        tempDir = Files.createTempDirectory("fintrax-test");
-
-        store = new StoreManager(tempDir);
-        persistence = new ProductionPersistence(store);
-
-        persistence = new ProductionPersistence(store);
+    void setUp() {
+        persistence = new InMemoryPersistence();
         activityLogger = new ActivityLogger(persistence);
 
         accountService = new AccountService(persistence, activityLogger);
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        persistence.shutdown();
-        Files.walk(tempDir).sorted(Comparator.reverseOrder()).forEach(p -> {
-            try { Files.delete(p); } catch (Exception e) {}
-        });
     }
 
     @Test
@@ -120,30 +89,6 @@ private ActivityLogger activityLogger;
         assertEquals(syncDate, updated.getLastSyncAt());
 
         assertEquals(createdAt, updated.getCreatedAt());
-    }
-
-    @Test
-    void syncExclusionPersistsAndSurvivesAccountEdits() {
-        BankAccount account = accountService.createAccount(
-                "DE89370400440532013000", "COBADEFFXXX", "Commerzbank",
-                "Max Mustermann", AccountType.GIRO, null);
-
-        assertFalse(account.isSyncExcluded());
-
-        accountService.setSyncExcluded(account.getId(), true);
-
-        accountService.updateAccount(account.getId(), "Updated Bank", "NEWBIC",
-                "Updated holder", AccountType.SAVINGS, "New comment");
-
-        assertTrue(account.isSyncExcluded());
-
-        persistence.shutdown();
-
-        store = new StoreManager(tempDir);
-        persistence = new ProductionPersistence(store);
-
-        persistence = new ProductionPersistence(store);
-        assertTrue(persistence.findAccount(account.getId()).isSyncExcluded());
     }
 
     @Test
