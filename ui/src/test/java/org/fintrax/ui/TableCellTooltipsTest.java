@@ -22,6 +22,7 @@ import org.testfx.util.WaitForAsyncUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -56,11 +57,19 @@ class TableCellTooltipsTest extends AbstractUITest {
         sleep(600);
         WaitForAsyncUtils.waitForFxEvents();
         assertNotNull(longTextCell.getTooltip());
-        assertEquals(LONG_DESCRIPTION, longTextCell.getTooltip().getText());
+        var tooltip = longTextCell.getTooltip();
+        assertEquals(LONG_DESCRIPTION, tooltip.getText());
+        assertTrue(tooltip.getWidth() < 600,
+                "tooltip should wrap long text instead of spanning the table");
+        AtomicInteger hideTransitions = new AtomicInteger();
+        tooltip.showingProperty().addListener((observable, wasShowing, isShowing) -> {
+            if (wasShowing && !isShowing) hideTransitions.incrementAndGet();
+        });
 
         sleep(1400);
         WaitForAsyncUtils.waitForFxEvents();
-        assertTrue(longTextCell.getTooltip().isShowing());
+        assertTrue(tooltip.isShowing());
+        assertEquals(0, hideTransitions.get(), "tooltip should not flicker while pointer remains in the cell");
     }
 
     @Test
