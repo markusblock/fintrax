@@ -1,7 +1,10 @@
 package org.fintrax.fintx;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Parses structured purpose/usage markers from FinTS bank sync data.
@@ -23,6 +26,7 @@ import java.util.Map;
 public final class FinTPurposeMarkerParser {
 
     private static final String[] MARKERS = {"EREF", "MREF", "CRED"};
+    private static final Pattern MARKER_PREFIX = Pattern.compile("(?i)(?<!\\S)(EREF|MREF|CRED)\\+");
 
     private FinTPurposeMarkerParser() {}
 
@@ -49,19 +53,14 @@ public final class FinTPurposeMarkerParser {
         if (purpose == null || purpose.isEmpty()) {
             return result;
         }
-        int pos = 0;
-        for (String marker : MARKERS) {
-            String needle = marker + "+";
-            while (true) {
-                int idx = indexOfMarker(purpose, needle, pos);
-                if (idx < 0) break;
-                int valueStart = idx + needle.length();
-                int valueEnd = findValueEnd(purpose, valueStart);
-                String value = purpose.substring(valueStart, valueEnd).trim();
-                if (!value.isEmpty()) {
-                    result.put(marker, value);
-                }
-                pos = valueEnd;
+        Matcher matcher = MARKER_PREFIX.matcher(purpose);
+        while (matcher.find()) {
+            String marker = matcher.group(1).toUpperCase(Locale.ROOT);
+            int valueStart = matcher.end();
+            int valueEnd = findValueEnd(purpose, valueStart);
+            String value = purpose.substring(valueStart, valueEnd).trim();
+            if (!value.isEmpty()) {
+                result.put(marker, value);
             }
         }
         return result;
@@ -82,22 +81,13 @@ public final class FinTPurposeMarkerParser {
 
     // ---- internal helpers ----
 
-    /** Find marker preceded by whitespace or at start-of-string. */
-    private static int indexOfMarker(String text, String needle, int fromIndex) {
-        int idx = text.indexOf(needle, fromIndex);
-        while (idx >= 0) {
-            boolean valid = idx == 0
-                    || (idx > 0 && Character.isWhitespace(text.charAt(idx - 1)));
-            if (valid) return idx;
-            idx = text.indexOf(needle, idx + 1);
-        }
-        return -1;
-    }
-
     /** Value is the first whitespace-delimited token after the marker prefix. */
     private static int findValueEnd(String text, int start) {
-        int sp = text.indexOf(' ', start);
-        return sp < 0 ? text.length() : sp;
+        int end = start;
+        while (end < text.length() && !Character.isWhitespace(text.charAt(end))) {
+            end++;
+        }
+        return end;
     }
 
     /** Check if position points to space followed by recognized marker prefix. */

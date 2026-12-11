@@ -120,6 +120,16 @@ class FinTsAdapterTest {
     }
 
     @Test
+    void extractsMarkersInAnyOrderAcrossTabsAndLineBreaks() {
+        Map<String, String> markers = FinTPurposeMarkerParser.parseMarkers(
+                "CRED+creditor\tEREF+end-to-end\nMREF+mandate");
+
+        assertEquals("creditor", markers.get("CRED"));
+        assertEquals("end-to-end", markers.get("EREF"));
+        assertEquals("mandate", markers.get("MREF"));
+    }
+
+    @Test
     void returnsEmptyMapForNullAndBlankInput() {
         assertTrue(FinTPurposeMarkerParser.parseMarkers(null).isEmpty());
         assertTrue(FinTPurposeMarkerParser.parseMarkers("").isEmpty());
@@ -199,6 +209,19 @@ class FinTsAdapterTest {
         assertEquals("e2e", tx.getEndToEndId());
         assertEquals("mandate", tx.getMandateId());
         assertEquals("creditor-id", tx.getCreditorId());
+    }
+
+    @Test
+    void extractsFinTsMarkersWhenTheyArriveInDifferentOrderWithLineBreaks() throws BankingException {
+        UmsLine line = new UmsLine();
+        line.value = new Value(BigDecimal.ONE);
+        line.usage = List.of("CRED+creditor\tMREF+mandate", "EREF+end-to-end");
+
+        Transaction tx = new FinTsAdapter().mapUmsLine(line, 1L, true);
+
+        assertEquals("creditor", tx.getCreditorId());
+        assertEquals("mandate", tx.getMandateId());
+        assertEquals("end-to-end", tx.getEndToEndId());
     }
 
     @Test
