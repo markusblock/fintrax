@@ -42,7 +42,7 @@ public final class FinTPurposeMarkerParser {
     }
 
     /**
-     * Extracts recognized markers from normalized purpose text.
+     * Extracts recognized markers from purpose text.
      * Last occurrence wins when a marker appears multiple times.
      *
      * @param  purpose  already-normalized purpose / usage string
@@ -74,7 +74,7 @@ public final class FinTPurposeMarkerParser {
         // Remove each marker+token pair using a loop so last-match-wins works cleanly
         for (String marker : MARKERS) {
             // Pattern: optional leading whitespace + marker name + "+" + first non-whitespace token
-            purpose = purpose.replaceAll("(?:^|\\s)" + marker + "+\\S+", "");
+            purpose = purpose.replaceAll("(?:^|\\s)" + Pattern.quote(marker + "+") + "\\S+", "");
         }
         return purpose.replaceAll("\\s{2,}", " ").trim();
     }
@@ -90,14 +90,4 @@ public final class FinTPurposeMarkerParser {
         return end;
     }
 
-    /** Check if position points to space followed by recognized marker prefix. */
-    private static boolean isMarkerPrefixAt(String text, int sp) {
-        for (String marker : MARKERS) {
-            String pfx = " " + marker + "+";
-            if (text.regionMatches(sp, pfx, 0, pfx.length())) {
-                return true;
-            }
-        }
-        return false;
-    }
 }
