@@ -1,12 +1,10 @@
 package org.fintrax.service.hibiscus;
 
-import org.fintrax.service.PersistenceService;
-
-import org.fintrax.service.ProductionPersistence;
-
-import org.fintrax.store.StoreManager;
-
 import org.fintrax.model.*;
+
+import org.fintrax.service.InMemoryPersistence;
+
+import org.fintrax.service.PersistenceService;
 
 import org.fintrax.service.BankService;
 
@@ -44,8 +42,6 @@ import java.util.ArrayList;
 
 import java.util.HashMap;
 
-import java.util.HashSet;
-
 import java.util.List;
 
 import java.util.Map;
@@ -64,19 +60,14 @@ class HibiscusImportCategoriesTest {
 
     private Path tempDir;
 
-    private StoreManager store;
-        private PersistenceService persistence;
-
-private HibiscusXmlImporter importer;
+    private InMemoryPersistence persistence;
+    private HibiscusXmlImporter importer;
 
     @BeforeEach
     void setUp() throws Exception {
         tempDir = Files.createTempDirectory("fintrax-test");
 
-        store = new StoreManager(tempDir);
-        persistence = new ProductionPersistence(store);
-
-        persistence = new ProductionPersistence(store);
+        persistence = new InMemoryPersistence();
         importer = new HibiscusXmlImporter(persistence, new BankService(persistence, support.noDirectoryProtocol()));
     }
 
@@ -277,25 +268,17 @@ private HibiscusXmlImporter importer;
         File xmlFile = support.loadXmlTestData(CATEGORIES_XML);
 
         importer.importFile(xmlFile, true, true);
-        Set<String> normalShape = treeShape(store);
+        Set<String> normalShape = treeShape(persistence);
 
         File reversed = reverseObjects(xmlFile);
-        Path reversedDir = Files.createTempDirectory("fintrax-reversed");
-        StoreManager reversedStore = new StoreManager(reversedDir);
-        PersistenceService reversedPersistence = new ProductionPersistence(reversedStore);
+        InMemoryPersistence reversedPersistence = new InMemoryPersistence();
 
-        try {
-            BankService reversedBankService = new BankService(reversedPersistence, support.noDirectoryProtocol());
+        BankService reversedBankService = new BankService(reversedPersistence, support.noDirectoryProtocol());
 
-            new HibiscusXmlImporter(reversedPersistence, reversedBankService).importFile(reversed, true, true);
+        new HibiscusXmlImporter(reversedPersistence, reversedBankService).importFile(reversed, true, true);
 
-            assertEquals(normalShape, treeShape(reversedStore),
-                    "Category tree must not depend on XML object order");
-        } finally {
-            reversedStore.shutdown();
-
-            support.deleteTempFiles(reversedDir);
-        }
+        assertEquals(normalShape, treeShape(reversedPersistence),
+                "Category tree must not depend on XML object order");
     }
 
     @Test
@@ -303,7 +286,7 @@ private HibiscusXmlImporter importer;
         File xmlFile = support.loadXmlTestData(CATEGORIES_XML);
 
         importer.importFile(xmlFile, true, false);
-        Set<String> shapeAfterFirst = treeShape(store);
+        Set<String> shapeAfterFirst = treeShape(persistence);
 
         assertEquals(8, persistence.root().getCategories().size());
 
@@ -314,7 +297,7 @@ private HibiscusXmlImporter importer;
 
         assertEquals(8, persistence.root().getCategories().size());
 
-        assertEquals(shapeAfterFirst, treeShape(store));
+        assertEquals(shapeAfterFirst, treeShape(persistence));
     }
 
     @Test
@@ -415,7 +398,7 @@ private HibiscusXmlImporter importer;
         assertThrows(IllegalArgumentException.class, () -> importer.importFile(xmlFile, true, true));
     }
 
-    private Set<String> treeShape(StoreManager store) {
+    private Set<String> treeShape(PersistenceService persistence) {
         Map<Long, String> idToName = new HashMap<>();
 
         persistence.root().getCategories().forEach(c -> idToName.put(c.getId(), c.getName()));

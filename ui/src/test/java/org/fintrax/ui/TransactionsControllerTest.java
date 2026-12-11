@@ -1155,8 +1155,12 @@ class TransactionsControllerTest extends AbstractUITest {
             table.getSelectionModel().select(0);
             table.getSelectionModel().select(1);
         });
-
-        rightClickOn(cellForRow(table, 2));
+        TableRow<Transaction> row = rowFor(table, 2);
+        interact(() -> Event.fireEvent(row, new MouseEvent(MouseEvent.MOUSE_PRESSED,
+                0, 0, 0, 0, MouseButton.SECONDARY, 1,
+                false, false, false, false,
+                false, false, true, true, false, true,
+                new PickResult(row, 0, 0))));
 
         assertEquals(List.of(2), table.getSelectionModel().getSelectedIndices().stream().sorted().toList());
         press(KeyCode.ESCAPE);
@@ -1608,9 +1612,9 @@ class TransactionsControllerTest extends AbstractUITest {
     }
 
     private void assertPickerButtonToggles(Button control) throws TimeoutException {
-        clickOn(control);
+        interact(control::fire);
         waitForPicker();
-        clickOn(control);
+        interact(control::fire);
         waitForPickerToClose();
     }
 

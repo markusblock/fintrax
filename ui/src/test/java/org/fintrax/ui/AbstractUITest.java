@@ -8,8 +8,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.fintrax.fintx.FintxConfiguration;
-import org.fintrax.service.ServiceConfiguration;
 import org.fintrax.store.StoreConfiguration;
+import org.fintrax.uitest.UiTestConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
 import org.testfx.framework.junit5.ApplicationTest;
@@ -43,7 +43,7 @@ public abstract class AbstractUITest extends ApplicationTest {
                         "fintrax.backup.path", tempDir.resolve("backups").toString(),
                         "fintrax.config.path", tempDir.resolve("fintrax.properties").toString())));
         applicationContext.register(StoreConfiguration.class, FintxConfiguration.class,
-                ServiceConfiguration.class, UiModule.class);
+                UiTestConfiguration.class, UiModule.class);
         applicationContext.refresh();
     }
 

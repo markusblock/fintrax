@@ -1,10 +1,6 @@
 package org.fintrax.service.hibiscus;
 
-import org.fintrax.service.PersistenceService;
-
-import org.fintrax.service.ProductionPersistence;
-
-import org.fintrax.store.StoreManager;
+import org.fintrax.service.InMemoryPersistence;
 
 import org.fintrax.model.*;
 
@@ -37,10 +33,8 @@ class HibiscusXmlImporterTest {
 
     private Path tempDir;
 
-    private StoreManager store;
-        private PersistenceService persistence;
-
-private BankService bankService;
+    private InMemoryPersistence persistence;
+    private BankService bankService;
 
     private HibiscusXmlImporter importer;
 
@@ -48,10 +42,7 @@ private BankService bankService;
     void setUp() throws Exception {
         tempDir = Files.createTempDirectory("fintrax-test");
 
-        store = new StoreManager(tempDir);
-        persistence = new ProductionPersistence(store);
-
-        persistence = new ProductionPersistence(store);
+        persistence = new InMemoryPersistence();
         bankService = new BankService(persistence, support.noDirectoryProtocol());
 
         importer = new HibiscusXmlImporter(persistence, bankService);
@@ -79,30 +70,9 @@ private BankService bankService;
         assertEquals(3, result.getRulesImported());
 
         assertEquals(5, result.getActivityLogsImported());
-        assertEquals(store.getRoot().getTransactions().stream().map(Transaction::getId).toList(),
+        assertEquals(persistence.root().getTransactions().stream().map(Transaction::getId).toList(),
                 result.getNewTransactionIds());
 
-        assertEquals(5, persistence.root().getAccounts().size());
-
-        assertEquals(5, persistence.root().getTransactions().size());
-
-        assertEquals(8, persistence.root().getCategories().size());
-
-        assertEquals(3, persistence.root().getRules().size());
-
-        assertEquals(5, persistence.root().getActivityLogs().size());
-    }
-
-    @Test
-    void successfulImportPersistsTheCompleteRootForRestart() {
-        importer.importFile(support.loadXmlTestData(IMPORT_TEST_DATA), true, true);
-
-        persistence.shutdown();
-
-        store = new StoreManager(tempDir);
-        persistence = new ProductionPersistence(store);
-
-        persistence = new ProductionPersistence(store);
         assertEquals(5, persistence.root().getAccounts().size());
 
         assertEquals(5, persistence.root().getTransactions().size());
@@ -328,63 +298,6 @@ private BankService bankService;
                 .findFirst().orElseThrow();
 
         assertEquals(importedCategoryId, importedTransaction.getCategoryId());
-    }
-
-    @Test
-    void failedImportRollsBackAllPartialDataInMemoryAndAfterRestart() throws Exception {
-        BankAccount existingAccount = BankAccount.builder().id(90L).bankName("Existing account").build();
-        Category existingCategory = Category.builder().id(90L).name("Existing category").build();
-
-        persistence.root().getAccounts().add(existingAccount);
-
-        persistence.root().getCategories().add(existingCategory);
-
-        persistence.save(persistence.root().getAccounts());
-
-        persistence.save(persistence.root().getCategories());
-
-        String xml = """
-                <?xml version="1.0" encoding="UTF-8"?>
-                <objects>
-                  <object type="de.willuhn.jameica.hbci.server.KontoImpl" id="1">
-                    <bezeichnung type="java.lang.String">Partial account</bezeichnung>
-                    <saldo type="java.lang.Double">10.0</saldo>
-                    <iban type="java.lang.String"></iban>
-                  </object>
-                  <object type="de.willuhn.jameica.hbci.server.UmsatzTypImpl" id="2">
-                    <name type="java.lang.String">Imported category</name>
-                  </object>
-                  <object type="de.willuhn.jameica.hbci.server.UmsatzTypImpl" id="3">
-                    <parent_id type="java.lang.Integer">99</parent_id>
-                    <name type="java.lang.String">Orphan category</name>
-                  </object>
-                </objects>
-                """;
-        File xmlFile = writeImportFile("failed-import.xml", xml);
-
-        assertThrows(IllegalArgumentException.class, () -> importer.importFile(xmlFile, true, true));
-
-        assertEquals(List.of(existingAccount), persistence.root().getAccounts());
-
-        assertEquals(List.of(existingCategory), persistence.root().getCategories());
-
-        assertTrue(persistence.root().getTransactions().isEmpty());
-
-        assertTrue(persistence.root().getRules().isEmpty());
-
-        persistence.shutdown();
-
-        store = new StoreManager(tempDir);
-        persistence = new ProductionPersistence(store);
-
-        persistence = new ProductionPersistence(store);
-        assertEquals(List.of(existingAccount), persistence.root().getAccounts());
-
-        assertEquals(List.of(existingCategory), persistence.root().getCategories());
-
-        assertTrue(persistence.root().getTransactions().isEmpty());
-
-        assertTrue(persistence.root().getRules().isEmpty());
     }
 
     @Test

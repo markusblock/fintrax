@@ -1,7 +1,5 @@
 package org.fintrax.service;
 
-import org.fintrax.service.ProductionPersistence;
-
 import org.fintrax.store.StoreManager;
 
 import org.fintrax.model.AppSetting;
@@ -25,10 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.fintrax.service.PersistenceService;
-import org.fintrax.service.ProductionPersistence;
 
-class BackupRestoreServiceTest {
+class BackupRestoreServiceIntegrationTest {
     @TempDir
     Path tempDir;
 
@@ -39,7 +35,6 @@ class BackupRestoreServiceTest {
         Path continuousBackupPath = tempDir.resolve("backups").resolve("continuous");
         Path snapshot = snapshotsDirectory.resolve(snapshotName());
         StoreManager sourceStore = new StoreManager(activePath);
-        PersistenceService persistence = new ProductionPersistence(sourceStore);
 
         sourceStore.getRoot().getSettings().put("restore-test", AppSetting.builder()
                 .key("restore-test").value("known-good").build());

@@ -1,11 +1,5 @@
 package org.fintrax.service;
 
-import org.fintrax.service.PersistenceService;
-
-import org.fintrax.service.ProductionPersistence;
-
-import org.fintrax.store.StoreManager;
-
 import org.fintrax.fintx.BankingException;
 
 import org.fintrax.fintx.BankingProtocol;
@@ -14,25 +8,17 @@ import org.fintrax.fintx.BankingSyncData;
 
 import org.fintrax.model.*;
 
-import org.junit.jupiter.api.AfterEach;
-
 import org.junit.jupiter.api.BeforeEach;
 
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
-import java.nio.file.Files;
-
-import java.nio.file.Path;
-
 import java.time.LocalDate;
 
 import java.time.LocalDateTime;
 
 import java.util.ArrayList;
-
-import java.util.Comparator;
 
 import java.util.List;
 
@@ -41,12 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SyncServiceTest {
-    private Path tempDir;
-
-    private StoreManager store;
-        private PersistenceService persistence;
-
-private AccountService accountService;
+    private InMemoryPersistence persistence;
+    private AccountService accountService;
 
     private TransactionService transactionService;
 
@@ -57,13 +39,9 @@ private AccountService accountService;
     private SyncService syncService;
 
     @BeforeEach
-    void setUp() throws Exception {
-        tempDir = Files.createTempDirectory("fintrax-sync-test");
-
-        store = new StoreManager(tempDir);
-        persistence = new ProductionPersistence(store);
-
-        persistence = new ProductionPersistence(store);ActivityLogger activityLogger = new ActivityLogger(persistence);
+    void setUp() {
+        persistence = new InMemoryPersistence();
+        ActivityLogger activityLogger = new ActivityLogger(persistence);
 
         accountService = new AccountService(persistence, activityLogger);
 
@@ -75,14 +53,6 @@ private AccountService accountService;
 
         syncService = new SyncService(persistence, bankingProtocol, transactionService, accountService,
                 activityLogger);
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        persistence.shutdown();
-        Files.walk(tempDir).sorted(Comparator.reverseOrder()).forEach(path -> {
-            try { Files.delete(path); } catch (Exception ignored) {}
-        });
     }
 
     @Test
@@ -729,7 +699,7 @@ private AccountService accountService;
 
         syncService.syncAccount(account.getId(), "1234");
 
-        ActivityLog syncActivity = store.getRoot().getActivityLogs().stream()
+        ActivityLog syncActivity = persistence.root().getActivityLogs().stream()
                 .filter(activity -> activity.getAction() == ActivityAction.SYNC)
                 .reduce((first, second) -> second).orElseThrow();
         assertTrue(syncActivity.getDescription().startsWith(

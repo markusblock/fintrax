@@ -12,8 +12,8 @@ import org.fintrax.config.I18n;
 import org.fintrax.model.ActivityAction;
 import org.fintrax.model.ActivityLog;
 import org.fintrax.model.EntityType;
+import org.fintrax.service.PersistenceService;
 import org.fintrax.service.SettingsService;
-import org.fintrax.store.StoreManager;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -75,9 +75,9 @@ class ActivityLogControllerTest extends AbstractUITest {
         ActivityLog before = activityLog(id, startDate.atTime(23, 59));
         ActivityLog included = activityLog(id + 1, startDate.plusDays(1).atStartOfDay());
         ActivityLog after = activityLog(id + 2, startDate.plusDays(2).atStartOfDay());
-        StoreManager store = applicationContext.getBean(StoreManager.class);
-        store.getRoot().getActivityLogs().addAll(List.of(before, included, after));
-        store.store(store.getRoot().getActivityLogs());
+        PersistenceService persistence = applicationContext.getBean(PersistenceService.class);
+        persistence.root().getActivityLogs().addAll(List.of(before, included, after));
+        persistence.save(persistence.root().getActivityLogs());
 
         DatePicker fromDate = lookup("#fromDateFilter").query();
         DatePicker toDate = lookup("#toDateFilter").query();
@@ -99,9 +99,9 @@ class ActivityLogControllerTest extends AbstractUITest {
                         + "Erfasste Transaktionen: 493, Neu importiert: 0, Bereits bekannt: 493\n"
                         + "Erfasster Datumsbereich: 2026-08-31 bis 2026-12-09")
                 .build();
-        StoreManager store = applicationContext.getBean(StoreManager.class);
-        store.getRoot().getActivityLogs().add(log);
-        store.store(store.getRoot().getActivityLogs());
+        PersistenceService persistence = applicationContext.getBean(PersistenceService.class);
+        persistence.root().getActivityLogs().add(log);
+        persistence.save(persistence.root().getActivityLogs());
 
         TableView<ActivityLog> table = lookup("#logTable").query();
         table.getItems().add(log);
