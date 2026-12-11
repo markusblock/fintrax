@@ -8,6 +8,7 @@ import org.fintrax.fintx.PinStorage;
 import org.fintrax.service.AccountService;
 import org.fintrax.service.ActivityLogger;
 import org.fintrax.service.CategoryService;
+import org.fintrax.service.PersistenceService;
 import org.fintrax.service.hibiscus.HibiscusXmlImporter;
 import org.fintrax.service.LabelService;
 import org.fintrax.service.ResetService;
@@ -61,6 +62,7 @@ class FintraxSpringBootstrapTest {
     void registersCompleteApplicationGraph() {
         try (ConfigurableApplicationContext context = startContext()) {
             assertNotNull(context.getBean(StoreManager.class));
+            assertNotNull(context.getBean(PersistenceService.class));
             assertNotNull(context.getBean(PinStorage.class));
             assertNotNull(context.getBean(BankingProtocol.class));
             assertNotNull(context.getBean(ActivityLogger.class));

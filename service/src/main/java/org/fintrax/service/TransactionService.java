@@ -3,7 +3,6 @@ package org.fintrax.service;
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.config.I18n;
 import org.fintrax.model.*;
-import org.fintrax.store.StoreManager;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -24,18 +23,18 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 public class TransactionService {
-    private final StoreManager store;
+    private final PersistenceService persistence;
     private final ActivityLogger activityLogger;
     private long nextId = 1;
 
-    public TransactionService(StoreManager store, ActivityLogger activityLogger) {
-        this.store = store;
+    public TransactionService(PersistenceService persistence, ActivityLogger activityLogger) {
+        this.persistence = persistence;
         this.activityLogger = activityLogger;
         initializeNextId();
     }
 
     private void initializeNextId() {
-        nextId = store.getRoot().getTransactions().stream()
+        nextId = persistence.root().getTransactions().stream()
                 .mapToLong(Transaction::getId)
                 .max()
                 .orElse(0) + 1;
@@ -43,7 +42,7 @@ public class TransactionService {
 
     public synchronized Transaction createTransaction(Transaction transaction) {
         Long requestedId = transaction.getId();
-        if (requestedId == null || store.getTransaction(requestedId) != null) {
+        if (requestedId == null || persistence.findTransaction(requestedId) != null) {
             transaction.setId(allocateNextId());
         } else {
             nextId = Math.max(nextId, requestedId + 1);
@@ -53,22 +52,22 @@ public class TransactionService {
         }
         transaction.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
 
-        store.getRoot().getTransactions().add(transaction);
-        store.store(store.getRoot().getTransactions());
+        persistence.root().getTransactions().add(transaction);
+        persistence.save(persistence.root().getTransactions());
 
         log.debug("Created transaction {}", transaction.getId());
         return transaction;
     }
 
     private long allocateNextId() {
-        long maxStoredId = store.getRoot().getTransactions().stream()
+        long maxStoredId = persistence.root().getTransactions().stream()
                 .map(Transaction::getId)
                 .filter(id -> id != null)
                 .mapToLong(Long::longValue)
                 .max()
                 .orElse(0);
         nextId = Math.max(nextId, maxStoredId + 1);
-        while (store.getTransaction(nextId) != null) nextId++;
+        while (persistence.findTransaction(nextId) != null) nextId++;
         return nextId++;
     }
 
@@ -90,7 +89,7 @@ public class TransactionService {
         if (received.getGvCode() != null) stored.setGvCode(received.getGvCode());
         stored.setBooked(stored.isBooked() || received.isBooked());
         stored.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
-        store.store(stored);
+        persistence.save(stored);
         return stored;
     }
 
@@ -98,34 +97,34 @@ public class TransactionService {
         if (transactionIds.isEmpty()) {
             return;
         }
-        store.getRoot().getTransactions().removeIf(transaction -> transactionIds.contains(transaction.getId()));
-        store.store(store.getRoot().getTransactions());
+        persistence.root().getTransactions().removeIf(transaction -> transactionIds.contains(transaction.getId()));
+        persistence.save(persistence.root().getTransactions());
     }
 
     public Optional<Transaction> getTransaction(Long id) {
-        return Optional.ofNullable(store.getTransaction(id));
+        return Optional.ofNullable(persistence.findTransaction(id));
     }
 
     public List<Transaction> getTransactionsByAccount(Long accountId) {
-        return store.getRoot().getTransactions().stream()
+        return persistence.root().getTransactions().stream()
                 .filter(t -> t.getAccountId().equals(accountId))
                 .toList();
     }
 
     public List<Transaction> getAllTransactions() {
-        return List.copyOf(store.getRoot().getTransactions());
+        return List.copyOf(persistence.root().getTransactions());
     }
 
     public List<Transaction> filterTransactions(TransactionFilter filter) {
-        return filterTransactions(store.getRoot().getTransactions(), filter);
+        return filterTransactions(persistence.root().getTransactions(), filter);
     }
 
     public List<Transaction> filterTransactions(Collection<Transaction> transactions, TransactionFilter filter) {
         Set<Long> matchingCategoryIds = matchingCategoryIds(filter.categoryId());
-        Map<Long, String> categoryNames = store.getRoot().getCategories().stream()
+        Map<Long, String> categoryNames = persistence.root().getCategories().stream()
                 .filter(category -> category.getName() != null)
                 .collect(Collectors.toMap(Category::getId, Category::getName));
-        Map<Long, String> labelNames = store.getRoot().getLabels().stream()
+        Map<Long, String> labelNames = persistence.root().getLabels().stream()
                 .filter(label -> label.getName() != null)
                 .collect(Collectors.toMap(Label::getId, Label::getName));
         DateTimeFormatter searchDateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
@@ -146,7 +145,7 @@ public class TransactionService {
         Set<Long> matchingCategoryIds = new HashSet<>();
         if (categoryId != null) {
             matchingCategoryIds.add(categoryId);
-            store.getRoot().getCategories().stream()
+            persistence.root().getCategories().stream()
                     .filter(category -> categoryId.equals(category.getParentId()))
                     .map(Category::getId)
                     .forEach(matchingCategoryIds::add);
@@ -234,7 +233,7 @@ public class TransactionService {
     }
 
     public Transaction updateCategory(Long transactionId, Long categoryId) {
-        Transaction transaction = store.getTransaction(transactionId);
+        Transaction transaction = persistence.findTransaction(transactionId);
         if (transaction == null) {
             throw new IllegalArgumentException("Transaction not found: " + transactionId);
         }
@@ -242,7 +241,7 @@ public class TransactionService {
         transaction.setCategoryId(categoryId);
         transaction.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
 
-        store.store(transaction);
+        persistence.save(transaction);
 
         activityLogger.log(ActivityAction.UPDATE, EntityType.TRANSACTION, transactionId,
                 "Updated category to " + categoryId);
@@ -251,7 +250,7 @@ public class TransactionService {
     }
 
     public Transaction updateLabels(Long transactionId, Set<Long> labelIds) {
-        Transaction transaction = store.getTransaction(transactionId);
+        Transaction transaction = persistence.findTransaction(transactionId);
         if (transaction == null) {
             throw new IllegalArgumentException("Transaction not found: " + transactionId);
         }
@@ -259,7 +258,7 @@ public class TransactionService {
         transaction.setLabelIds(labelIds);
         transaction.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
 
-        store.store(transaction);
+        persistence.save(transaction);
 
         activityLogger.log(ActivityAction.UPDATE, EntityType.TRANSACTION, transactionId,
                 "Updated labels");
@@ -268,7 +267,7 @@ public class TransactionService {
     }
 
     public Transaction updateNote(Long transactionId, String note) {
-        Transaction transaction = store.getTransaction(transactionId);
+        Transaction transaction = persistence.findTransaction(transactionId);
         if (transaction == null) {
             throw new IllegalArgumentException("Transaction not found: " + transactionId);
         }
@@ -276,7 +275,7 @@ public class TransactionService {
         transaction.setNote(note);
         transaction.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
 
-        store.store(transaction);
+        persistence.save(transaction);
 
         activityLogger.log(ActivityAction.UPDATE, EntityType.TRANSACTION, transactionId,
                 "Updated note");
@@ -285,7 +284,7 @@ public class TransactionService {
     }
 
     public Transaction updatePayeeDisplay(Long transactionId, String payeeDisplay) {
-        Transaction transaction = store.getTransaction(transactionId);
+        Transaction transaction = persistence.findTransaction(transactionId);
         if (transaction == null) {
             throw new IllegalArgumentException("Transaction not found: " + transactionId);
         }
@@ -293,7 +292,7 @@ public class TransactionService {
         transaction.setPayeeDisplay(payeeDisplay);
         transaction.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
 
-        store.store(transaction);
+        persistence.save(transaction);
 
         activityLogger.log(ActivityAction.UPDATE, EntityType.TRANSACTION, transactionId,
                 "Updated payee display name");
@@ -310,7 +309,7 @@ public class TransactionService {
 
     public void bulkAddLabel(List<Long> transactionIds, Long labelId) {
         for (Long id : transactionIds) {
-            Transaction transaction = store.getTransaction(id);
+            Transaction transaction = persistence.findTransaction(id);
             if (transaction != null) {
                 Set<Long> labelIds = transaction.getLabelIds() == null
                         ? new HashSet<>()
@@ -318,7 +317,7 @@ public class TransactionService {
                 labelIds.add(labelId);
                 transaction.setLabelIds(labelIds);
                 transaction.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
-                store.store(transaction);
+                persistence.save(transaction);
             }
         }
         log.info("Bulk added label {} to {} transactions", labelId, transactionIds.size());
@@ -326,7 +325,7 @@ public class TransactionService {
 
     public void bulkRemoveLabel(List<Long> transactionIds, Long labelId) {
         for (Long id : transactionIds) {
-            Transaction transaction = store.getTransaction(id);
+            Transaction transaction = persistence.findTransaction(id);
             if (transaction != null) {
                 Set<Long> labelIds = transaction.getLabelIds() == null
                         ? new HashSet<>()
@@ -334,7 +333,7 @@ public class TransactionService {
                 labelIds.remove(labelId);
                 transaction.setLabelIds(labelIds);
                 transaction.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
-                store.store(transaction);
+                persistence.save(transaction);
             }
         }
         log.info("Bulk removed label {} from {} transactions", labelId, transactionIds.size());

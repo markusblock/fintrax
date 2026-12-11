@@ -6,7 +6,6 @@ import org.fintrax.fintx.BankingException;
 import org.fintrax.fintx.BankingProtocol;
 import org.fintrax.fintx.BankingSyncData;
 import org.fintrax.model.*;
-import org.fintrax.store.StoreManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -35,7 +34,7 @@ public class SyncService {
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
     private static final String ACTIVITY_DETAILS_MARKER = "\n[FINTRAX_SYNC_DETAILS]\n";
     private static final String DIAGNOSTIC_DETAILS_MARKER = "\n[FINTRAX_SYNC_DIAGNOSTICS]\n";
-    private final StoreManager store;
+    private final PersistenceService persistence;
     private final BankingProtocol bankingProtocol;
     private final TransactionService transactionService;
     private final AccountService accountService;
@@ -45,10 +44,10 @@ public class SyncService {
     private long nextId = 1;
 
     @Autowired
-    public SyncService(StoreManager store, BankingProtocol bankingProtocol,
+    public SyncService(PersistenceService persistence, BankingProtocol bankingProtocol,
                        TransactionService transactionService, AccountService accountService,
                        ActivityLogger activityLogger, BankService bankService) {
-        this.store = store;
+        this.persistence = persistence;
         this.bankingProtocol = bankingProtocol;
         this.transactionService = transactionService;
         this.accountService = accountService;
@@ -57,14 +56,14 @@ public class SyncService {
         initializeNextId();
     }
 
-    public SyncService(StoreManager store, BankingProtocol bankingProtocol,
+    public SyncService(PersistenceService persistence, BankingProtocol bankingProtocol,
                        TransactionService transactionService, AccountService accountService,
                        ActivityLogger activityLogger) {
-        this(store, bankingProtocol, transactionService, accountService, activityLogger, (BankService) null);
+        this(persistence, bankingProtocol, transactionService, accountService, activityLogger, (BankService) null);
     }
 
     private void initializeNextId() {
-        nextId = store.getRoot().getSyncLogs().stream()
+        nextId = persistence.root().getSyncLogs().stream()
                 .mapToLong(SyncLog::getId)
                 .max()
                 .orElse(0) + 1;
@@ -94,7 +93,7 @@ public class SyncService {
 
     private SyncResult syncAccountInternal(Long accountId, String pin, Consumer<SyncProgress> progress,
                                            BooleanSupplier cancellationRequested) {
-        BankAccount account = store.getAccount(accountId);
+        BankAccount account = persistence.findAccount(accountId);
         if (account == null) {
             throw new IllegalArgumentException("Account not found: " + accountId);
         }
@@ -112,8 +111,8 @@ public class SyncService {
                 .status(SyncStatus.PARTIAL)
                 .stage(SyncStage.CONNECTION)
                 .build();
-        store.getRoot().getSyncLogs().add(syncLog);
-        store.store(store.getRoot().getSyncLogs());
+        persistence.root().getSyncLogs().add(syncLog);
+        persistence.save(persistence.root().getSyncLogs());
         reportProgress(progress, accountId, SyncStage.CONNECTION, 0, 0, 0);
 
         AtomicReference<SyncDiagnostics> diagnostics = new AtomicReference<>(SyncDiagnostics.empty());
@@ -163,7 +162,7 @@ public class SyncService {
                 syncLog.setMinFetchedDate(fetchedDiagnostics.minBookingDate());
                 syncLog.setMaxFetchedDate(fetchedDiagnostics.maxBookingDate());
                 syncLog.setErrorMessage(I18n.get("message.sync.cancelled"));
-                store.store(syncLog);
+                persistence.save(syncLog);
                 String summary = activitySyncSummary("cancelled", downloadedCount, importCounts,
                         fetchedDiagnostics);
                 activityLogger.log(ActivityAction.SYNC, EntityType.ACCOUNT, accountId, summary);
@@ -302,7 +301,7 @@ public class SyncService {
         syncLog.setMinFetchedDate(diagnostics.minBookingDate());
         syncLog.setMaxFetchedDate(diagnostics.maxBookingDate());
         accountService.updateLastSync(accountId, completedAt);
-        store.store(syncLog);
+        persistence.save(syncLog);
         reportProgress(progress, accountId, SyncStage.COMPLETE, downloadedCount,
                 importCounts.newCount(), importCounts.knownCount());
         activityLogger.log(ActivityAction.SYNC, EntityType.ACCOUNT, accountId,
@@ -322,7 +321,7 @@ public class SyncService {
         syncLog.setErrorMessage(safeFailureMessage(exception));
         syncLog.setMinFetchedDate(diagnostics.minBookingDate());
         syncLog.setMaxFetchedDate(diagnostics.maxBookingDate());
-        store.store(syncLog);
+        persistence.save(syncLog);
         activityLogger.log(ActivityAction.SYNC, EntityType.ACCOUNT, accountId,
                 activitySyncSummary("failed", downloadedCount, importCounts, diagnostics)
                         + "\n\n" + detailedFailureMessage(stage, exception));
@@ -630,7 +629,7 @@ public class SyncService {
     }
 
     public List<SyncLog> getSyncLogs(Long accountId) {
-        return store.getRoot().getSyncLogs().stream()
+        return persistence.root().getSyncLogs().stream()
                 .filter(log -> log.getBankAccountId().equals(accountId))
                 .toList();
     }

@@ -1,50 +1,85 @@
 package org.fintrax.service;
 
-import org.fintrax.model.*;
+import org.fintrax.service.PersistenceService;
+
+import org.fintrax.service.ProductionPersistence;
+
 import org.fintrax.store.StoreManager;
+
+import org.fintrax.model.*;
+
 import org.junit.jupiter.api.AfterEach;
+
 import org.junit.jupiter.api.BeforeEach;
+
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+
 import java.nio.file.Files;
+
 import java.nio.file.Path;
+
 import java.time.LocalDate;
+
 import java.util.Comparator;
+
 import java.util.HashSet;
+
 import java.util.List;
+
 import java.util.Map;
+
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class RuleEngineTest {
     private Path tempDir;
+
     private StoreManager store;
-    private ActivityLogger activityLogger;
+        private PersistenceService persistence;
+
+private ActivityLogger activityLogger;
+
     private RuleEngine ruleEngine;
+
     private RuleService ruleService;
+
     private TransactionService transactionService;
+
     private AccountService accountService;
+
     private CategoryService categoryService;
+
     private LabelService labelService;
 
     @BeforeEach
     void setUp() throws Exception {
         tempDir = Files.createTempDirectory("fintrax-test");
+
         store = new StoreManager(tempDir);
-        activityLogger = new ActivityLogger(store);
-        ruleEngine = new RuleEngine(store, activityLogger);
-        ruleService = new RuleService(store, activityLogger, ruleEngine);
-        transactionService = new TransactionService(store, activityLogger);
-        accountService = new AccountService(store, activityLogger);
-        categoryService = new CategoryService(store, activityLogger);
-        labelService = new LabelService(store, activityLogger);
+        persistence = new ProductionPersistence(store);
+
+        persistence = new ProductionPersistence(store);
+        activityLogger = new ActivityLogger(persistence);
+
+        ruleEngine = new RuleEngine(persistence, activityLogger);
+
+        ruleService = new RuleService(persistence, activityLogger, ruleEngine);
+
+        transactionService = new TransactionService(persistence, activityLogger);
+
+        accountService = new AccountService(persistence, activityLogger);
+
+        categoryService = new CategoryService(persistence, activityLogger);
+
+        labelService = new LabelService(persistence, activityLogger);
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        store.shutdown();
+        persistence.shutdown();
         Files.walk(tempDir).sorted(Comparator.reverseOrder()).forEach(p -> {
             try { Files.delete(p); } catch (Exception e) {}
         });
@@ -69,7 +104,7 @@ class RuleEngineTest {
                         .build()))
                 .build();
 
-        store.getRoot().getRules().add(rule);
+        persistence.root().getRules().add(rule);
 
         Transaction tx = Transaction.builder()
                 .accountId(account.getId())
@@ -81,6 +116,7 @@ class RuleEngineTest {
                 .build();
 
         transactionService.createTransaction(tx);
+
         ruleEngine.applyRules(tx);
 
         assertEquals(foodCategory.getId(), tx.getCategoryId());
@@ -104,7 +140,9 @@ class RuleEngineTest {
 
         assertThrows(IllegalArgumentException.class, () ->
                 ruleService.updateRule(secondId, "TRAVEL", conditions, actions));
+
         assertEquals("Food", ruleService.getRule(second.getId()).orElseThrow().getName());
+
         assertEquals("Travel", ruleService.getRule(first.getId()).orElseThrow().getName());
     }
 
@@ -128,14 +166,23 @@ class RuleEngineTest {
     @Test
     void operatorOrdinalsRemainCompatibleWithPersistedRules() {
         assertEquals(0, Operator.CONTAINS.ordinal());
+
         assertEquals(1, Operator.REGEX.ordinal());
+
         assertEquals(2, Operator.EQUALS.ordinal());
+
         assertEquals(3, Operator.AMOUNT_RANGE.ordinal());
+
         assertEquals(0, MatchField.PAYEE_NAME.ordinal());
+
         assertEquals(1, MatchField.PURPOSE.ordinal());
+
         assertEquals(2, MatchField.AMOUNT.ordinal());
+
         assertEquals(3, MatchField.ACCOUNT.ordinal());
+
         assertEquals(4, MatchField.TRANSACTION_TYPE.ordinal());
+
         assertEquals(5, MatchField.PAYEE_OR_PURPOSE.ordinal());
     }
 
@@ -143,6 +190,7 @@ class RuleEngineTest {
     void anyMatchModeMatchesWhenOneConditionMatchesAndDefaultsToAllOtherwise() {
         BankAccount account = accountService.createAccount(
                 "DE89370400440532013000", null, "Bank", "User", AccountType.GIRO, null);
+
         transactionService.createTransaction(Transaction.builder()
                 .accountId(account.getId()).originalPayee("Corner Shop").purpose("Gift Card")
                 .amount(BigDecimal.ONE).bookingDate(LocalDate.now()).valueDate(LocalDate.now()).build());
@@ -152,11 +200,15 @@ class RuleEngineTest {
                 condition(MatchField.PURPOSE, Operator.EQUALS, "GIFT CARD")), List.of(), RuleMatchMode.ANY);
 
         assertEquals(1, ruleEngine.countMatchingTransactions(rule));
+
         ruleService.updateRule(rule.getId(), "Gift purchase updated", rule.getConditions(), rule.getActions());
+
         assertEquals(RuleMatchMode.ANY, ruleService.getRule(rule.getId()).orElseThrow().getMatchMode());
 
         rule.setMatchMode(RuleMatchMode.ALL);
+
         assertEquals(0, ruleEngine.countMatchingTransactions(rule));
+
         assertEquals(RuleMatchMode.ALL, Rule.builder().build().getMatchMode());
     }
 
@@ -164,18 +216,27 @@ class RuleEngineTest {
     void textOperatorsMatchWithoutCaseSensitivity() {
         BankAccount account = accountService.createAccount(
                 "DE89370400440532013000", null, "Bank", "User", AccountType.GIRO, null);
+
         transactionService.createTransaction(Transaction.builder()
                 .accountId(account.getId()).originalPayee("Corner Shop").purpose("Gift Card")
                 .amount(BigDecimal.ONE).bookingDate(LocalDate.now()).valueDate(LocalDate.now()).build());
 
         assertTrue(matches(MatchField.PAYEE_NAME, Operator.CONTAINS, "corner"));
+
         assertFalse(matches(MatchField.PAYEE_NAME, Operator.CONTAINS_NOT, "CORNER"));
+
         assertTrue(matches(MatchField.PAYEE_NAME, Operator.CONTAINS_NOT, "market"));
+
         assertTrue(matches(MatchField.PURPOSE, Operator.EQUALS, "GIFT CARD"));
+
         assertFalse(matches(MatchField.PURPOSE, Operator.NOT_EQUALS, "gift card"));
+
         assertTrue(matches(MatchField.PURPOSE, Operator.NOT_EQUALS, "salary"));
+
         assertTrue(matches(MatchField.PURPOSE, Operator.REGEX, "^gift card$"));
+
         assertFalse(matches(MatchField.PURPOSE, Operator.NOT_REGEX, "^GIFT CARD$"));
+
         assertTrue(matches(MatchField.PURPOSE, Operator.NOT_REGEX, "^salary$"));
     }
 
@@ -183,14 +244,19 @@ class RuleEngineTest {
     void payeeOrPurposeConditionMatchesEitherTextField() {
         BankAccount account = accountService.createAccount(
                 "DE89370400440532013000", null, "Bank", "User", AccountType.GIRO, null);
+
         transactionService.createTransaction(Transaction.builder()
                 .accountId(account.getId()).originalPayee("Corner Shop").purpose("Gift Card")
                 .amount(BigDecimal.ONE).bookingDate(LocalDate.now()).valueDate(LocalDate.now()).build());
 
         assertTrue(matches(MatchField.PAYEE_OR_PURPOSE, Operator.CONTAINS, "corner"));
+
         assertTrue(matches(MatchField.PAYEE_OR_PURPOSE, Operator.CONTAINS, "gift"));
+
         assertFalse(matches(MatchField.PAYEE_OR_PURPOSE, Operator.CONTAINS, "salary"));
+
         assertFalse(matches(MatchField.PAYEE_OR_PURPOSE, Operator.CONTAINS_NOT, "gift"));
+
         assertTrue(matches(MatchField.PAYEE_OR_PURPOSE, Operator.CONTAINS_NOT, "salary"));
     }
 
@@ -199,7 +265,8 @@ class RuleEngineTest {
         BankAccount account = accountService.createAccount(
                 "DE89370400440532013000", null, "Bank", "User", AccountType.GIRO, null);
         Category category = categoryService.createCategory("Matching category", null, null);
-        store.getRoot().getRules().add(Rule.builder().id(1L).name("Combined match")
+
+        persistence.root().getRules().add(Rule.builder().id(1L).name("Combined match")
                 .priority(1).enabled(true)
                 .conditions(List.of(condition(MatchField.PAYEE_OR_PURPOSE, Operator.REGEX, ".*needle.*")))
                 .actions(List.of(RuleAction.builder().actionType(ActionType.ASSIGN_CATEGORY)
@@ -214,9 +281,11 @@ class RuleEngineTest {
                 .amount(BigDecimal.ONE).bookingDate(LocalDate.now()).valueDate(LocalDate.now()).build());
 
         ruleEngine.applyRules(payeeMatch);
+
         ruleEngine.applyRules(purposeMatch);
 
         assertEquals(category.getId(), payeeMatch.getCategoryId());
+
         assertEquals(category.getId(), purposeMatch.getCategoryId());
     }
 
@@ -228,7 +297,8 @@ class RuleEngineTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> ruleService.createRule("Invalid regex", conditions, actions));
-        assertTrue(store.getRoot().getRules().isEmpty());
+
+        assertTrue(persistence.root().getRules().isEmpty());
     }
 
     @Test
@@ -251,7 +321,7 @@ class RuleEngineTest {
                         .build()))
                 .build();
 
-        store.getRoot().getRules().add(rule);
+        persistence.root().getRules().add(rule);
 
         Transaction tx = Transaction.builder()
                 .accountId(account.getId())
@@ -263,6 +333,7 @@ class RuleEngineTest {
                 .build();
 
         transactionService.createTransaction(tx);
+
         ruleEngine.applyRules(tx);
 
         assertTrue(tx.getLabelIds().contains(expensiveLabel.getId()));
@@ -301,7 +372,7 @@ class RuleEngineTest {
                         .build()))
                 .build();
 
-        store.getRoot().getRules().addAll(List.of(rule1, rule2));
+        persistence.root().getRules().addAll(List.of(rule1, rule2));
 
         Transaction tx = Transaction.builder()
                 .accountId(account.getId())
@@ -313,6 +384,7 @@ class RuleEngineTest {
                 .build();
 
         transactionService.createTransaction(tx);
+
         ruleEngine.applyRules(tx);
 
         assertEquals(cat1.getId(), tx.getCategoryId());
@@ -326,9 +398,11 @@ class RuleEngineTest {
         transactionService.createTransaction(Transaction.builder()
                 .accountId(account.getId()).originalPayee("REWE A").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.now()).valueDate(LocalDate.now()).checksum("c1").build());
+
         transactionService.createTransaction(Transaction.builder()
                 .accountId(account.getId()).originalPayee("REWE B").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.now()).valueDate(LocalDate.now()).checksum("c2").build());
+
         transactionService.createTransaction(Transaction.builder()
                 .accountId(account.getId()).originalPayee("Shell").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.now()).valueDate(LocalDate.now()).checksum("c3").build());
@@ -353,13 +427,15 @@ class RuleEngineTest {
         Rule selectedRule = rule(1L, "Selected", 1, true, "SHOP", List.of());
         Rule enabledOverlap = rule(2L, "Enabled overlap", 2, true, "MARKET", List.of());
         Rule disabledOverlap = rule(3L, "Disabled overlap", 3, false, "SHOP", List.of());
-        store.getRoot().getRules().addAll(List.of(selectedRule, enabledOverlap, disabledOverlap));
+
+        persistence.root().getRules().addAll(List.of(selectedRule, enabledOverlap, disabledOverlap));
         Transaction firstTransaction = transactionService.createTransaction(Transaction.builder().accountId(account.getId())
                 .originalPayee("SHOP MARKET").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.now()).valueDate(LocalDate.now()).build());
         Transaction secondTransaction = transactionService.createTransaction(Transaction.builder().accountId(account.getId())
                 .originalPayee("SHOP ONLINE").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.now()).valueDate(LocalDate.now()).build());
+
         transactionService.createTransaction(Transaction.builder().accountId(account.getId())
                 .originalPayee("GROCERY").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.now()).valueDate(LocalDate.now()).build());
@@ -367,17 +443,21 @@ class RuleEngineTest {
         RuleMatchSummary summary = ruleService.getMatchSummary(selectedRule.getId());
 
         assertEquals(2, summary.matchingTransactionCount());
+
         assertEquals(2, summary.conflictingTransactionCount());
+
         assertEquals(List.of(
                 new RuleMatchSummary.MatchingRule("Enabled overlap", 2),
                 new RuleMatchSummary.MatchingRule("Disabled overlap", 3)), summary.conflictingRules());
         Map<Long, List<RuleMatchSummary.MatchingRule>> matchingRules =
                 ruleService.getMatchingRulesForTransactions(List.of(firstTransaction.getId(), secondTransaction.getId()));
+
         assertEquals(List.of(
                 new RuleMatchSummary.MatchingRule("Selected", 1),
                 new RuleMatchSummary.MatchingRule("Enabled overlap", 2),
                 new RuleMatchSummary.MatchingRule("Disabled overlap", 3)),
                 matchingRules.get(firstTransaction.getId()));
+
         assertEquals(List.of(
                 new RuleMatchSummary.MatchingRule("Selected", 1),
                 new RuleMatchSummary.MatchingRule("Disabled overlap", 3)),
@@ -389,7 +469,9 @@ class RuleEngineTest {
         BankAccount account = accountService.createAccount(
                 "DE89370400440532013000", null, "Bank", "User", AccountType.GIRO, null);
         Rule selectedRule = rule(1L, "Selected", 1, true, "UNKNOWN", List.of());
-        store.getRoot().getRules().add(selectedRule);
+
+        persistence.root().getRules().add(selectedRule);
+
         transactionService.createTransaction(Transaction.builder().accountId(account.getId())
                 .originalPayee("SHOP").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.now()).valueDate(LocalDate.now()).build());
@@ -397,6 +479,7 @@ class RuleEngineTest {
         RuleMatchSummary summary = ruleService.getMatchSummary(selectedRule.getId());
 
         assertEquals(0, summary.matchingTransactionCount());
+
         assertEquals(0, summary.conflictingTransactionCount());
     }
 
@@ -419,7 +502,7 @@ class RuleEngineTest {
                         .build()))
                 .build();
 
-        store.getRoot().getRules().add(rule);
+        persistence.root().getRules().add(rule);
 
         Transaction tx = Transaction.builder()
                 .accountId(account.getId())
@@ -431,6 +514,7 @@ class RuleEngineTest {
                 .build();
 
         transactionService.createTransaction(tx);
+
         ruleEngine.applyRules(tx);
 
         assertNull(tx.getCategoryId());
@@ -445,7 +529,8 @@ class RuleEngineTest {
                         .operator(Operator.CONTAINS).value("SHOP").build()))
                 .actions(List.of(RuleAction.builder().actionType(ActionType.SET_NOTE)
                         .note("Automatic note").build())).build();
-        store.getRoot().getRules().add(legacyRule);
+
+        persistence.root().getRules().add(legacyRule);
         Transaction transaction = transactionService.createTransaction(Transaction.builder()
                 .accountId(account.getId()).originalPayee("SHOP").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.now()).valueDate(LocalDate.now()).note("Manual note").build());
@@ -464,7 +549,8 @@ class RuleEngineTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> ruleService.createRule("No notes", List.of(condition), List.of(noteAction)));
-        assertTrue(store.getRoot().getRules().isEmpty());
+
+        assertTrue(persistence.root().getRules().isEmpty());
 
     }
 
@@ -489,7 +575,8 @@ class RuleEngineTest {
                 RuleAction.builder().actionType(ActionType.ADD_LABEL).labelId(firstLabel.getId()).build()));
         Rule disabledRule = rule(3L, "Disabled rule", 0, false, "SHOP", List.of(
                 RuleAction.builder().actionType(ActionType.ADD_LABEL).labelId(disabledLabel.getId()).build()));
-        store.getRoot().getRules().addAll(List.of(firstRule, secondRule, disabledRule));
+
+        persistence.root().getRules().addAll(List.of(firstRule, secondRule, disabledRule));
 
         LocalDate bookingDate = LocalDate.of(2025, 2, 1);
         LocalDate valueDate = bookingDate.plusDays(3);
@@ -503,19 +590,31 @@ class RuleEngineTest {
 
         assertEquals(1, preview.matchingTransactions().size());
         TransactionRulePreview row = preview.matchingTransactions().get(0);
+
         assertEquals(bookingDate, row.bookingDate());
+
         assertEquals(valueDate, row.valueDate());
+
         assertEquals(currentCategory.getId(), row.proposedCategoryId());
+
         assertEquals(Set.of(existingLabel.getId(), firstLabel.getId(), secondLabel.getId()), row.proposedLabelIds());
+
         assertFalse(row.proposedLabelIds().contains(disabledLabel.getId()));
+
         assertEquals("Existing note", row.proposedNote());
+
         assertEquals(List.of("First rule", "Second rule"), row.matchedRuleNames());
+
         assertTrue(row.hasChanges());
+
         assertEquals(currentCategory.getId(), transaction.getCategoryId());
+
         assertEquals(Set.of(existingLabel.getId()), transaction.getLabelIds());
+
         assertEquals("Existing note", transaction.getNote());
 
         RuleApplicationPreview replacementPreview = ruleEngine.previewRules(false);
+
         assertEquals(proposedCategory.getId(), replacementPreview.matchingTransactions().get(0).proposedCategoryId());
     }
 
@@ -526,12 +625,14 @@ class RuleEngineTest {
         Category category = categoryService.createCategory("Food", null, null);
         Rule rule = rule(1L, "Food rule", 1, true, "MARKET", List.of(
                 RuleAction.builder().actionType(ActionType.ASSIGN_CATEGORY).categoryId(category.getId()).build()));
-        store.getRoot().getRules().add(rule);
+
+        persistence.root().getRules().add(rule);
         Transaction transaction = transactionService.createTransaction(Transaction.builder()
                 .accountId(account.getId()).originalPayee("MARKET").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.now()).valueDate(LocalDate.now()).build());
 
         RuleApplicationPreview preview = ruleEngine.previewRules(true);
+
         assertNull(transactionService.getTransaction(transaction.getId()).orElseThrow().getCategoryId());
 
         ruleEngine.applyReviewedRules(preview);
@@ -544,8 +645,10 @@ class RuleEngineTest {
         BankAccount account = accountService.createAccount(
                 "DE89370400440532013000", null, "Bank", "User", AccountType.GIRO, null);
         Category category = categoryService.createCategory("Already assigned", null, null);
-        store.getRoot().getRules().add(rule(1L, "Existing category", 1, true, "SHOP", List.of(
+
+        persistence.root().getRules().add(rule(1L, "Existing category", 1, true, "SHOP", List.of(
                 RuleAction.builder().actionType(ActionType.ASSIGN_CATEGORY).categoryId(category.getId()).build())));
+
         transactionService.createTransaction(Transaction.builder()
                 .accountId(account.getId()).originalPayee("SHOP").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.now()).valueDate(LocalDate.now()).categoryId(category.getId()).build());
@@ -553,7 +656,9 @@ class RuleEngineTest {
         RuleApplicationPreview preview = ruleEngine.previewRules(true);
 
         assertEquals(1, preview.matchingTransactions().size());
+
         assertEquals(1, preview.matchingTransactionsWithoutChanges());
+
         assertTrue(preview.transactionsWithChanges().isEmpty());
     }
 
@@ -575,7 +680,9 @@ class RuleEngineTest {
                         .categoryId(selectedCategory.getId()).build(),
                 RuleAction.builder().actionType(ActionType.SET_NOTE).note("Selected note").build(),
                 RuleAction.builder().actionType(ActionType.ADD_LABEL).labelId(selectedLabel.getId()).build()));
-        store.getRoot().getRules().addAll(List.of(higherPriorityRule, selectedRule));
+
+        persistence.root().getRules().addAll(List.of(higherPriorityRule, selectedRule));
+
         transactionService.createTransaction(Transaction.builder()
                 .accountId(account.getId()).originalPayee("SHOP").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.now()).valueDate(LocalDate.now()).note("Manual note").build());
@@ -583,16 +690,21 @@ class RuleEngineTest {
         RuleApplicationPreview preview = ruleEngine.previewSingleRule(selectedRule.getId(), false);
 
         TransactionRulePreview row = preview.transactionsWithChanges().get(0);
+
         assertEquals(selectedCategory.getId(), row.proposedCategoryId());
+
         assertEquals("Manual note", row.proposedNote());
+
         assertEquals(Set.of(selectedLabel.getId()), row.proposedLabelIds());
+
         assertEquals(List.of("Higher priority", "Selected rule"), row.matchedRuleNames());
+
         assertFalse(row.proposedLabelIds().contains(higherPriorityLabel.getId()));
     }
 
     @Test
     void disabledRuleCannotBePreviewedForApplication() {
-        store.getRoot().getRules().add(rule(1L, "Disabled", 1, false, "SHOP", List.of()));
+        persistence.root().getRules().add(rule(1L, "Disabled", 1, false, "SHOP", List.of()));
 
         assertThrows(IllegalArgumentException.class, () -> ruleEngine.previewSingleRule(1L, false));
     }
@@ -611,6 +723,7 @@ class RuleEngineTest {
     private boolean matches(MatchField field, Operator operator, String value) {
         Rule rule = Rule.builder().id(1L).name("text match").priority(1).enabled(true)
                 .conditions(List.of(condition(field, operator, value))).build();
+
         return ruleEngine.countMatchingTransactions(rule) > 0;
     }
 }

@@ -1,30 +1,57 @@
 package org.fintrax.service.hibiscus;
 
-import org.fintrax.model.*;
-import org.fintrax.service.BankService;
+import org.fintrax.service.PersistenceService;
+
+import org.fintrax.service.ProductionPersistence;
+
 import org.fintrax.store.StoreManager;
+
+import org.fintrax.model.*;
+
+import org.fintrax.service.BankService;
+
 import org.junit.jupiter.api.AfterEach;
+
 import org.junit.jupiter.api.BeforeEach;
+
 import org.junit.jupiter.api.Test;
+
 import org.w3c.dom.Document;
+
 import org.w3c.dom.Element;
+
 import org.w3c.dom.NodeList;
 
 import javax.xml.parsers.DocumentBuilder;
+
 import javax.xml.parsers.DocumentBuilderFactory;
+
 import javax.xml.transform.TransformerFactory;
+
 import javax.xml.transform.dom.DOMSource;
+
 import javax.xml.transform.stream.StreamResult;
+
 import java.io.File;
+
 import java.nio.file.Files;
+
 import java.nio.file.Path;
+
 import java.time.LocalDateTime;
+
 import java.util.ArrayList;
+
 import java.util.HashMap;
+
 import java.util.HashSet;
+
 import java.util.List;
+
 import java.util.Map;
+
 import java.util.Set;
+
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,47 +61,61 @@ class HibiscusImportCategoriesTest {
     private static final String CATEGORIES_XML = "/org/fintrax/service/hibiscus/hibiscus-categories-test-data.xml";
 
     private final HibiscusXmlImportTestSupport support = new HibiscusXmlImportTestSupport();
+
     private Path tempDir;
+
     private StoreManager store;
-    private HibiscusXmlImporter importer;
+        private PersistenceService persistence;
+
+private HibiscusXmlImporter importer;
 
     @BeforeEach
     void setUp() throws Exception {
         tempDir = Files.createTempDirectory("fintrax-test");
+
         store = new StoreManager(tempDir);
-        importer = new HibiscusXmlImporter(store, new BankService(store, support.noDirectoryProtocol()));
+        persistence = new ProductionPersistence(store);
+
+        persistence = new ProductionPersistence(store);
+        importer = new HibiscusXmlImporter(persistence, new BankService(persistence, support.noDirectoryProtocol()));
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        store.shutdown();
+        persistence.shutdown();
+
         support.deleteTempFiles(tempDir);
     }
 
     @Test
     void testImportCategoryCount() {
         File xmlFile = support.loadXmlTestData(CATEGORIES_XML);
-        int categoriesBeforeImport = store.getRoot().getCategories().size();
+
+        int categoriesBeforeImport = persistence.root().getCategories().size();
 
         HibiscusXmlImporter.ImportResult result = importer.importFile(xmlFile, true, true);
 
         assertEquals(8, result.getCategoriesImported());
-        assertEquals(categoriesBeforeImport + 8, store.getRoot().getCategories().size());
+
+        assertEquals(categoriesBeforeImport + 8, persistence.root().getCategories().size());
     }
 
     @Test
     void testImportTopLevelCategories() {
         File xmlFile = support.loadXmlTestData(CATEGORIES_XML);
-        List<Category> categories = store.getRoot().getCategories();
+        List<Category> categories = persistence.root().getCategories();
 
         importer.importFile(xmlFile, true, true);
 
         String[] topLevelNames = {"Auto", "Lebensmittel", "Einkommen", "Miete und Wohnen"};
+
         for (String name : topLevelNames) {
-            Category cat = store.getRoot().getCategories().stream()
+            Category cat = persistence.root().getCategories().stream()
                     .filter(c -> name.equals(c.getName()))
                     .findFirst().orElse(null);
+
             assertNotNull(cat, "Missing top-level category: " + name);
+
             assertNull(cat.getParentId(), name + " should have no parent");
         }
     }
@@ -85,27 +126,32 @@ class HibiscusImportCategoriesTest {
 
         importer.importFile(xmlFile, true, true);
 
-        Category agip = store.getRoot().getCategories().stream()
+        Category agip = persistence.root().getCategories().stream()
                 .filter(c -> "AGIP".equals(c.getName()))
                 .findFirst().orElse(null);
 
         assertNotNull(agip);
+
         assertNotNull(agip.getParentId());
 
-        Category kraftstoff = store.getRoot().getCategories().stream()
+        Category kraftstoff = persistence.root().getCategories().stream()
                 .filter(c -> c.getId().equals(agip.getParentId()))
                 .findFirst().orElse(null);
 
         assertNotNull(kraftstoff);
+
         assertEquals("Kraftstoff", kraftstoff.getName());
+
         assertNotNull(kraftstoff.getParentId());
 
-        Category auto = store.getRoot().getCategories().stream()
+        Category auto = persistence.root().getCategories().stream()
                 .filter(c -> c.getId().equals(kraftstoff.getParentId()))
                 .findFirst().orElse(null);
 
         assertNotNull(auto);
+
         assertEquals("Auto", auto.getName());
+
         assertNull(auto.getParentId());
     }
 
@@ -116,11 +162,14 @@ class HibiscusImportCategoriesTest {
         importer.importFile(xmlFile, true, true);
 
         String[] childNames = {"Kraftstoff", "AGIP", "ESSO", "Supermarkt"};
+
         for (String name : childNames) {
-            Category cat = store.getRoot().getCategories().stream()
+            Category cat = persistence.root().getCategories().stream()
                     .filter(c -> name.equals(c.getName()))
                     .findFirst().orElse(null);
+
             assertNotNull(cat, "Missing category: " + name);
+
             assertNotNull(cat.getParentId(), name + " should have a parent");
         }
     }
@@ -128,12 +177,14 @@ class HibiscusImportCategoriesTest {
     @Test
     void testImportWithoutCategories() {
         File xmlFile = support.loadXmlTestData(CATEGORIES_XML);
-        int categoriesBeforeImport = store.getRoot().getCategories().size();
+
+        int categoriesBeforeImport = persistence.root().getCategories().size();
 
         HibiscusXmlImporter.ImportResult result = importer.importFile(xmlFile, false, false);
 
         assertEquals(0, result.getCategoriesImported());
-        assertEquals(categoriesBeforeImport, store.getRoot().getCategories().size());
+
+        assertEquals(categoriesBeforeImport, persistence.root().getCategories().size());
     }
 
     @Test
@@ -144,13 +195,16 @@ class HibiscusImportCategoriesTest {
                 .id(parentId).name("Lebensmittel").parentId(null)
                 .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now())
                 .build();
-        store.getRoot().getCategories().add(parent);
+
+        persistence.root().getCategories().add(parent);
         Category child = Category.builder()
                 .id(200L).name("Supermarkt").parentId(parentId)
                 .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now())
                 .build();
-        store.getRoot().getCategories().add(child);
-        int categoriesBeforeImport = store.getRoot().getCategories().size();
+
+        persistence.root().getCategories().add(child);
+
+        int categoriesBeforeImport = persistence.root().getCategories().size();
         File xmlFile = support.loadXmlTestData(CATEGORIES_XML);
 
         // Act
@@ -158,16 +212,20 @@ class HibiscusImportCategoriesTest {
 
         // Assert
         assertEquals(6, result.getCategoriesImported());
-        assertEquals(categoriesBeforeImport + 6, store.getRoot().getCategories().size());
-        List<Category> categories = store.getRoot().getCategories();
+
+        assertEquals(categoriesBeforeImport + 6, persistence.root().getCategories().size());
+        List<Category> categories = persistence.root().getCategories();
         // Lebensmittel and Supermarkt imports are skipped
         long parentCount = categories.stream()
                 .filter(c -> parent.getName().equals(c.getName()))
                 .count();
+
         assertEquals(1, parentCount, "Lebensmittel toplevel category must not be duplicated");
+
         long childCount = categories.stream()
                 .filter(c -> child.getName().equals(c.getName()))
                 .count();
+
         assertEquals(1, childCount, "Supermarkt child category must not be duplicated");
     }
 
@@ -175,6 +233,7 @@ class HibiscusImportCategoriesTest {
     void testImportPreservesUserAddedSubcategory() {
         // Seed existing "Auto" and a user-added child "MyGarage" (not in XML)
         long autoId = 100L;
+
         long myGarageId = 200L;
         Category auto = Category.builder()
                 .id(autoId).name("Auto").parentId(null)
@@ -184,9 +243,12 @@ class HibiscusImportCategoriesTest {
                 .id(myGarageId).name("MyGarage").parentId(autoId)
                 .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now())
                 .build();
-        store.getRoot().getCategories().add(auto);
-        store.getRoot().getCategories().add(myGarage);
-        int categoriesBeforeImport = store.getRoot().getCategories().size();
+
+        persistence.root().getCategories().add(auto);
+
+        persistence.root().getCategories().add(myGarage);
+
+        int categoriesBeforeImport = persistence.root().getCategories().size();
         File xmlFile = support.loadXmlTestData(CATEGORIES_XML);
 
         // Act
@@ -194,8 +256,9 @@ class HibiscusImportCategoriesTest {
 
         // Assert
         assertEquals(7, result.getCategoriesImported());
-        assertEquals(categoriesBeforeImport + 7, store.getRoot().getCategories().size());
-        List<Category> categories = store.getRoot().getCategories();
+
+        assertEquals(categoriesBeforeImport + 7, persistence.root().getCategories().size());
+        List<Category> categories = persistence.root().getCategories();
         // 1. User-added subcategory still exists
         assertTrue(categories.stream()
                 .anyMatch(c -> c.getId().equals(myGarage.getId()) && myGarage.getName().equals(c.getName())
@@ -205,6 +268,7 @@ class HibiscusImportCategoriesTest {
         long autoCount = categories.stream()
                 .filter(c -> "Auto".equals(c.getName()))
                 .count();
+
         assertEquals(1, autoCount, "Auto category must not be duplicated");
     }
 
@@ -218,13 +282,18 @@ class HibiscusImportCategoriesTest {
         File reversed = reverseObjects(xmlFile);
         Path reversedDir = Files.createTempDirectory("fintrax-reversed");
         StoreManager reversedStore = new StoreManager(reversedDir);
+        PersistenceService reversedPersistence = new ProductionPersistence(reversedStore);
+
         try {
-            BankService reversedBankService = new BankService(reversedStore, support.noDirectoryProtocol());
-            new HibiscusXmlImporter(reversedStore, reversedBankService).importFile(reversed, true, true);
+            BankService reversedBankService = new BankService(reversedPersistence, support.noDirectoryProtocol());
+
+            new HibiscusXmlImporter(reversedPersistence, reversedBankService).importFile(reversed, true, true);
+
             assertEquals(normalShape, treeShape(reversedStore),
                     "Category tree must not depend on XML object order");
         } finally {
             reversedStore.shutdown();
+
             support.deleteTempFiles(reversedDir);
         }
     }
@@ -232,15 +301,19 @@ class HibiscusImportCategoriesTest {
     @Test
     void testReimportInReversedOrderDoesNotDuplicate() throws Exception {
         File xmlFile = support.loadXmlTestData(CATEGORIES_XML);
+
         importer.importFile(xmlFile, true, false);
         Set<String> shapeAfterFirst = treeShape(store);
-        assertEquals(8, store.getRoot().getCategories().size());
+
+        assertEquals(8, persistence.root().getCategories().size());
 
         File reversed = reverseObjects(xmlFile);
         HibiscusXmlImporter.ImportResult result = importer.importFile(reversed, true, false);
 
         assertEquals(0, result.getCategoriesImported());
-        assertEquals(8, store.getRoot().getCategories().size());
+
+        assertEquals(8, persistence.root().getCategories().size());
+
         assertEquals(shapeAfterFirst, treeShape(store));
     }
 
@@ -344,8 +417,10 @@ class HibiscusImportCategoriesTest {
 
     private Set<String> treeShape(StoreManager store) {
         Map<Long, String> idToName = new HashMap<>();
-        store.getRoot().getCategories().forEach(c -> idToName.put(c.getId(), c.getName()));
-        return store.getRoot().getCategories().stream()
+
+        persistence.root().getCategories().forEach(c -> idToName.put(c.getId(), c.getName()));
+
+        return persistence.root().getCategories().stream()
                 .map(c -> c.getName() + " -> " + (c.getParentId() == null ? "ROOT" : idToName.get(c.getParentId())))
                 .collect(Collectors.toSet());
     }
@@ -357,24 +432,31 @@ class HibiscusImportCategoriesTest {
         Element docRoot = doc.getDocumentElement();
         List<Element> objects = new ArrayList<>();
         NodeList nodes = docRoot.getElementsByTagName("object");
-        for (int i = 0; i < nodes.getLength(); i++) {
+
+        for (int i = 0;
+         i < nodes.getLength();
+         i++) {
             objects.add((Element) nodes.item(i));
         }
         for (Element el : objects) {
             docRoot.removeChild(el);
         }
-        for (int i = objects.size() - 1; i >= 0; i--) {
+        for (int i = objects.size() - 1;
+         i >= 0;
+         i--) {
             docRoot.appendChild(objects.get(i));
         }
         File out = new File(tempDir.toFile(), "categories-reversed.xml");
         TransformerFactory.newInstance().newTransformer()
                 .transform(new DOMSource(doc), new StreamResult(out));
+
         return out;
     }
 
     private File writeXml(String content) throws Exception {
         File out = new File(tempDir.toFile(), "inline-categories.xml");
         Files.writeString(out.toPath(), content);
+
         return out;
     }
 }
