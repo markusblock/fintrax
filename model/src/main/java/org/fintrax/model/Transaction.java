@@ -41,4 +41,8 @@ public class Transaction {
     private boolean booked = true;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    public String displayPurpose() {
+        return TransactionPurpose.display(purpose);
+    }
 }

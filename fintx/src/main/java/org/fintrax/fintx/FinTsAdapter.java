@@ -49,7 +49,9 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -602,10 +604,17 @@ public class FinTsAdapter implements BankingProtocol {
             BigDecimal balanceAfter = booked && line.saldo != null && line.saldo.value != null
                     ? line.saldo.value.getBigDecimalValue() : null;
             String payee = line.other == null ? null : joinNonBlank(line.other.name, line.other.name2);
-            String purpose = line.usage == null ? "" : String.join(" ", line.usage).trim();
-            if (purpose.isBlank() && line.additional != null) {
-                purpose = line.additional.trim();
+            String rawUsage = line.usage == null ? "" : String.join(" ", line.usage);
+            if (rawUsage.isBlank() && line.additional != null) {
+                rawUsage = line.additional;
             }
+            String purpose = rawUsage;
+
+            // Merge structured markers from usage text into typed fields that are absent;
+            // direct FinTS values always take precedence.
+            Map<String, String> markers = parseMarkersFromPurpose(purpose,
+                    line.endToEndId, line.mandateId,
+                    line.other == null ? null : line.other.creditorid);
 
             return Transaction.builder()
                     .accountId(accountId)
@@ -617,9 +626,9 @@ public class FinTsAdapter implements BankingProtocol {
                     .balanceAfter(balanceAfter)
                     .transactionType(line.text)
                     .checksum(sourceChecksum(line))
-                    .endToEndId(line.endToEndId)
-                    .mandateId(line.mandateId)
-                    .creditorId(line.other == null ? null : line.other.creditorid)
+                    .endToEndId(markers.get("EREF"))
+                    .mandateId(markers.get("MREF"))
+                    .creditorId(markers.get("CRED"))
                     .customerReference(line.customerref)
                     .primanota(line.primanota)
                     .gvCode(line.gvcode)
@@ -640,6 +649,34 @@ public class FinTsAdapter implements BankingProtocol {
     private String sourceChecksum(UmsLine line) {
         String sourceId = firstNonBlank(line.id, line.instref, line.customerref);
         return sourceId == null ? null : "fints:" + sourceId;
+    }
+
+    /**
+     * Parses recognized purpose markers and merges them into fields that are still blank.
+     * Direct FinTS values (non-null / non-blank) always take precedence.
+     * Returns a map keyed by marker code; caller reads via get("EREF"/"MREF"/"CRED").
+     */
+    private static Map<String, String> parseMarkersFromPurpose(String purpose,
+                                                                String directE2E, String directMandate,
+                                                                String directCreditor) {
+        if (purpose == null || purpose.isEmpty()) {
+            return merged(directE2E, directMandate, directCreditor);
+        }
+        Map<String, String> markers = FinTPurposeMarkerParser.parseMarkers(purpose);
+
+        String e2e    = directE2E != null && !directE2E.isBlank() ? directE2E  : markers.get("EREF");
+        String mandate = directMandate != null && !directMandate.isBlank() ? directMandate : markers.get("MREF");
+        String creditor = directCreditor != null && !directCreditor.isBlank() ? directCreditor : markers.get("CRED");
+
+        return merged(e2e, mandate, creditor);
+    }
+
+    private static Map<String, String> merged(String e2e, String mandate, String creditor) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (e2e != null && !e2e.isBlank())   result.put("EREF",  e2e);
+        if (mandate != null && !mandate.isBlank()) result.put("MREF",  mandate);
+        if (creditor != null && !creditor.isBlank()) result.put("CRED",  creditor);
+        return result;
     }
 
     private String firstNonBlank(String... values) {
