@@ -1,10 +1,12 @@
 package org.fintrax.ui.controller;
 
 import javafx.beans.binding.Bindings;
+import javafx.beans.value.ChangeListener;
 import javafx.fxml.FXML;
 import javafx.geometry.Insets;
 import javafx.geometry.HPos;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
@@ -482,6 +484,8 @@ public class RuleEditorController {
         private final TextField valueField = new TextField();
         private final Button removeButton = removeButton();
         private final Separator separator = new Separator();
+        private final ChangeListener<Node> focusOwnerListener =
+                (observable, oldValue, newValue) -> updateRegexHelpVisibility();
 
         private ConditionRow() {
             content.getStyleClass().add("rule-condition-content");
@@ -504,14 +508,19 @@ public class RuleEditorController {
             grid.add(valueField, 2, 0);
             grid.add(removeButton, 3, 0);
             content.getChildren().addAll(grid, regexHelpGuide, separator);
-            valueField.focusedProperty().addListener((observable, oldValue, focused) ->
-                    updateRegexHelpVisibility());
+            valueField.sceneProperty().addListener((observable, oldScene, newScene) -> {
+                if (oldScene != null) oldScene.focusOwnerProperty().removeListener(focusOwnerListener);
+                if (newScene != null) newScene.focusOwnerProperty().addListener(focusOwnerListener);
+                updateRegexHelpVisibility();
+            });
         }
 
         private void updateRegexHelpVisibility() {
             Operator operator = operatorFromText(operatorCombo.getValue());
+            boolean fieldFocused = valueField.getScene() != null
+                    && valueField.getScene().getFocusOwner() == valueField;
             boolean showGuide = (operator == Operator.REGEX || operator == Operator.NOT_REGEX)
-                    && valueField.isFocused();
+                    && fieldFocused;
             regexHelpGuide.setVisible(showGuide);
             regexHelpGuide.setManaged(showGuide);
         }

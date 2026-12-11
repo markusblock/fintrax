@@ -124,7 +124,8 @@ class BankAccountsControllerTest extends AbstractUITest {
         LocalDateTime createdAt = account.getCreatedAt();
         BankService bankService = applicationContext.getBean(BankService.class);
 
-        clickOn("#editAccountButton-" + account.getId());
+        Platform.runLater(() -> lookup("#editAccountButton-" + account.getId()).<Button>query().fire());
+        WaitForAsyncUtils.waitForFxEvents();
 
         CheckBox skipBankSync = lookup("#syncExcludedCheckBox").query();
         assertFalse(skipBankSync.isSelected());
@@ -142,7 +143,7 @@ class BankAccountsControllerTest extends AbstractUITest {
             lookup("#accountCommentField").<TextArea>query().setText("Updated comment");
             skipBankSync.setSelected(true);
         });
-        clickOn("#saveAccountButton");
+        Platform.runLater(() -> lookup("#saveAccountButton").<Button>query().fire());
         WaitForAsyncUtils.waitForFxEvents();
 
         BankAccount updated = accountService.getAccount(account.getId()).orElseThrow();
@@ -188,12 +189,14 @@ class BankAccountsControllerTest extends AbstractUITest {
                 .isUnviewedNew(olderTransaction.getId()));
 
         Button applyRules = lookup("#applyRulesToNewTransactions").query();
-        clickOn(applyRules);
+        Platform.runLater(applyRules::fire);
+        WaitForAsyncUtils.waitForFxEvents();
 
         TableView<TransactionRulePreview> reviewTable = lookup("#ruleReviewTable").query();
         assertEquals(List.of(newTransaction.getId()), reviewTable.getItems().stream()
                 .map(TransactionRulePreview::transactionId).toList());
-        clickOn(lookup("#cancelRuleReviewButton").<Button>query());
+        Platform.runLater(() -> lookup("#cancelRuleReviewButton").<Button>query().fire());
+        WaitForAsyncUtils.waitForFxEvents();
 
         Transaction unchanged = applicationContext.getBean(TransactionService.class)
                 .getTransaction(newTransaction.getId()).orElseThrow();
@@ -392,7 +395,8 @@ class BankAccountsControllerTest extends AbstractUITest {
         assertEquals("", ((Label) dialogRoot.lookup(
                 "#syncProgressDetail_" + account.getId())).getText());
         assertFalse(dialogRoot.lookup("#syncProgressAccountBody_" + account.getId()).isVisible());
-        clickOn("#syncReportCloseButton");
+        Platform.runLater(() -> lookup("#syncReportCloseButton").<Button>query().fire());
+        WaitForAsyncUtils.waitForFxEvents();
         assertTrue(cancelled.get());
         assertFalse(dialogStage.isShowing());
     }

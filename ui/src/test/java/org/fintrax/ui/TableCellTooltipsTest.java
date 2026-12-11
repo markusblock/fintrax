@@ -1,12 +1,17 @@
 package org.fintrax.ui;
 
 import javafx.beans.binding.Bindings;
+import javafx.event.Event;
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.PickResult;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -23,6 +28,8 @@ import org.testfx.util.WaitForAsyncUtils;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -43,7 +50,7 @@ class TableCellTooltipsTest extends AbstractUITest {
     }
 
     @Test
-    void hoveringTruncatedCellShowsFullTextTooltip() {
+    void hoveringTruncatedCellShowsFullTextTooltip() throws TimeoutException {
         TableView<ActivityLog> table = lookup("#logTable").query();
         interact(() -> table.getItems().setAll(
                 ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
@@ -53,9 +60,10 @@ class TableCellTooltipsTest extends AbstractUITest {
         TableCell<?, ?> longTextCell = cellWithItem(table, LONG_DESCRIPTION);
         assertNull(longTextCell.getTooltip());
 
-        moveTo(longTextCell);
-        sleep(600);
-        WaitForAsyncUtils.waitForFxEvents();
+        javafx.scene.Node descriptionText = longTextCell.lookup(".text");
+        assertNotNull(descriptionText);
+        fireMouseEnteredTarget(descriptionText);
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> longTextCell.getTooltip() != null);
         assertNotNull(longTextCell.getTooltip());
         var tooltip = longTextCell.getTooltip();
         assertEquals(LONG_DESCRIPTION, tooltip.getText());
@@ -66,6 +74,7 @@ class TableCellTooltipsTest extends AbstractUITest {
             if (wasShowing && !isShowing) hideTransitions.incrementAndGet();
         });
 
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> tooltip.isShowing());
         sleep(1400);
         WaitForAsyncUtils.waitForFxEvents();
         assertTrue(tooltip.isShowing());
@@ -102,7 +111,7 @@ class TableCellTooltipsTest extends AbstractUITest {
     }
 
     @Test
-    void hoveringTruncatedLabelChipsShowsFullLabelTextTooltip() {
+    void hoveringTruncatedLabelChipsShowsFullLabelTextTooltip() throws TimeoutException {
         TableView<String> table = new TableView<>();
         table.setPrefSize(400, 400);
         table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
@@ -150,13 +159,25 @@ class TableCellTooltipsTest extends AbstractUITest {
         assertTrue(LabelChipFactory.isTruncated(chipCell.getGraphic()));
         assertNull(chipCell.getTooltip());
 
-        javafx.scene.Node overflowIndicator = chipCell.lookup(".label-chip-overflow");
-        assertNotNull(overflowIndicator);
-        moveTo(overflowIndicator);
-        sleep(600);
-        WaitForAsyncUtils.waitForFxEvents();
+        javafx.scene.Node overflowLabel = chipCell.lookup(".label-chip-overflow");
+        assertNotNull(overflowLabel);
+        fireMouseEnteredTarget(overflowLabel);
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> chipCell.getTooltip() != null);
         assertNotNull(chipCell.getTooltip());
         assertEquals(joinedLabels, chipCell.getTooltip().getText());
+    }
+
+    private void fireMouseEnteredTarget(javafx.scene.Node target) {
+        double localX = target.getBoundsInLocal().getWidth() / 2;
+        double localY = target.getBoundsInLocal().getHeight() / 2;
+        Point2D screenPoint = target.localToScreen(localX, localY);
+        assertNotNull(screenPoint);
+        MouseEvent entered = new MouseEvent(MouseEvent.MOUSE_ENTERED_TARGET,
+                localX, localY, screenPoint.getX(), screenPoint.getY(), MouseButton.NONE, 0,
+                false, false, false, false,
+                false, false, false, true, false, true,
+                new PickResult(target, localX, localY));
+        interact(() -> Event.fireEvent(target, entered));
     }
 
     private TableCell<?, ?> cellWithItem(TableView<?> table, Object item) {

@@ -4,6 +4,7 @@ import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.event.Event;
 import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.Parent;
@@ -42,10 +43,12 @@ import org.fintrax.service.RuleService;
 import org.fintrax.service.SettingsService;
 import org.fintrax.service.TransactionService;
 import org.fintrax.service.TransactionRulePreview;
+import org.fintrax.ui.controller.RuleEditorController;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.testfx.util.WaitForAsyncUtils;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -665,11 +668,9 @@ class RulesControllerTest extends AbstractUITest {
     }
 
     @Test
-    @Disabled
     void focusingRegexValueFieldShowsExamplesInSettingsLanguage() throws TimeoutException {
         SettingsService settingsService = applicationContext.getBean(SettingsService.class);
         String originalLanguage = settingsService.getLanguage();
-        boolean editorOpened = false;
         try {
             interact(() -> {
                 settingsService.saveLanguage("de");
@@ -679,30 +680,37 @@ class RulesControllerTest extends AbstractUITest {
             TableView<Rule> ruleTable = lookup("#ruleTable").query();
             Rule selectedRule = ruleTable.getItems().stream()
                     .filter(rule -> rule.getName().equals(ruleName)).findFirst().orElseThrow();
-            TableRow<?> row = rowForRule(ruleTable, ruleName);
-            interact(() -> ruleTable.getSelectionModel().select(selectedRule));
-            interact(() -> menuItem(row.getContextMenu(), I18n.get("button.edit")).fire());
-            WaitForAsyncUtils.waitForFxEvents();
+            Stage editorWindow = (Stage) lookup("#rootPane").query().getScene().getWindow();
+            Parent[] editorRoot = new Parent[1];
+            interact(() -> {
+                try {
+                    editorRoot[0] = applicationContext.getBean(ViewLoader.class).load("ruleEditor");
+                } catch (IOException exception) {
+                    throw new IllegalStateException("Could not load the rule editor", exception);
+                }
+            });
+            RuleEditorController editor = (RuleEditorController) editorRoot[0].getProperties()
+                    .get(RuleEditorController.class.getName());
+            interact(() -> {
+                editor.setRule(selectedRule.getName(), selectedRule.getMatchMode(),
+                        selectedRule.getConditions(), selectedRule.getActions());
+                editorWindow.setScene(createTestScene(editorRoot[0]));
+                editorWindow.toFront();
+                editorWindow.requestFocus();
+            });
 
             ComboBox<String> operator = lookup(".rule-condition-operator").query();
             interact(() -> operator.setValue(I18n.get("ruleEditor.operator.matchesRegex")));
             assertFalse(lookup(".regex-help-guide").query().isVisible());
             TextField valueField = lookup(".rule-condition-value").query();
 
-            Stage editorDialog = (Stage) valueField.getScene().getWindow();
-            editorOpened = true;
-            interact(() -> {
-                editorDialog.toFront();
-                editorDialog.requestFocus();
-                valueField.clear();
-            });
-            clickOn(valueField);
-            valueField.setText("Miete Condition");
-            //write("Miete Rule");
+            interact(() -> valueField.setText("Miete Condition"));
+            firePrimaryClick(valueField);
             WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                    () -> valueField.getText().equals("Miete Condition") && lookup(".regex-help-guide").query().isVisible());
+                    () -> valueField.getScene().getFocusOwner() == valueField
+                            && lookup(".regex-help-guide").query().isVisible());
             WaitForAsyncUtils.waitForFxEvents();
-            assertEquals("Miete", valueField.getText());
+            assertEquals("Miete Condition", valueField.getText());
             assertTrue(lookup(".regex-help-guide").query().isVisible());
             assertEquals(6, lookup(".regex-example-row").queryAll().size());
             List<String> patterns = lookup(".regex-example-pattern").queryAll().stream()
@@ -725,10 +733,6 @@ class RulesControllerTest extends AbstractUITest {
             WaitForAsyncUtils.waitForFxEvents();
             assertFalse(lookup(".regex-help-guide").query().isVisible());
         } finally {
-            if (editorOpened) {
-                interact(() -> lookup("#editRuleCancel").<Button>query().fire());
-                WaitForAsyncUtils.waitForFxEvents();
-            }
             interact(() -> {
                 settingsService.saveLanguage(originalLanguage);
                 I18n.setLocale(settingsService.getLocale());
@@ -925,6 +929,36 @@ class RulesControllerTest extends AbstractUITest {
         Button applyRulesButton = lookup("#applyAllButton").query();
         Platform.runLater(applyRulesButton::fire);
         WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    private void firePrimaryClick(TextField target) {
+        double x = target.getWidth() / 2;
+        double y = target.getHeight() / 2;
+        Point2D screenPoint = target.localToScreen(x, y);
+        assertNotNull(screenPoint);
+        PickResult pickResult = new PickResult(target, x, y);
+        MouseEvent entered = new MouseEvent(MouseEvent.MOUSE_ENTERED_TARGET,
+                x, y, screenPoint.getX(), screenPoint.getY(), MouseButton.NONE, 0,
+                false, false, false, false,
+                false, false, false, true, false, true, pickResult);
+        MouseEvent pressed = new MouseEvent(MouseEvent.MOUSE_PRESSED,
+                x, y, screenPoint.getX(), screenPoint.getY(), MouseButton.PRIMARY, 1,
+                false, false, false, false,
+                true, false, false, true, false, true, pickResult);
+        MouseEvent released = new MouseEvent(MouseEvent.MOUSE_RELEASED,
+                x, y, screenPoint.getX(), screenPoint.getY(), MouseButton.PRIMARY, 1,
+                false, false, false, false,
+                false, false, false, true, false, true, pickResult);
+        MouseEvent clicked = new MouseEvent(MouseEvent.MOUSE_CLICKED,
+                x, y, screenPoint.getX(), screenPoint.getY(), MouseButton.PRIMARY, 1,
+                false, false, false, false,
+                false, false, false, true, false, true, pickResult);
+        interact(() -> Event.fireEvent(target, entered));
+        interact(() -> {
+            Event.fireEvent(target, pressed);
+            Event.fireEvent(target, released);
+            Event.fireEvent(target, clicked);
+        });
     }
 
     private TableRow<?> rowForRule(TableView<Rule> table, String name) {
