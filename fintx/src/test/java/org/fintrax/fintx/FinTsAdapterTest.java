@@ -219,11 +219,12 @@ class FinTsAdapterTest {
     void preservesPurposeTextAfterExtractingMarkers() throws BankingException {
         UmsLine line = new UmsLine();
         line.value = new Value(BigDecimal.ONE);
-        line.usage = List.of("MREF+mandate-ref SVWZ+zahlung an cafe");
+        line.usage = List.of("MREF+mandate-ref SVWZ+zahlung    an cafe\non line");
 
         Transaction tx = new FinTsAdapter().mapUmsLine(line, 1L, true);
 
-        assertEquals("MREF+mandate-ref SVWZ+zahlung an cafe", tx.getPurpose());
+        assertEquals("MREF+mandate-ref SVWZ+zahlung    an cafe\non line", tx.getPurpose());
+        assertEquals("zahlung an cafe on line", tx.displayPurpose());
         assertEquals("mandate-ref", tx.getMandateId());
     }
 

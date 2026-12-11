@@ -149,7 +149,7 @@ public class TransactionsController {
         });
 
         purposeColumn.setCellValueFactory(cd -> new SimpleStringProperty(
-                SingleLineText.normalize(cd.getValue().getPurpose())));
+                SingleLineText.normalize(cd.getValue().displayPurpose())));
 
         amountColumn.setCellValueFactory(cd -> new SimpleObjectProperty<>(cd.getValue().getAmount()));
         amountColumn.setCellFactory(col -> new TableCell<>() {

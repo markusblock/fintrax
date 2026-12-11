@@ -604,11 +604,11 @@ public class FinTsAdapter implements BankingProtocol {
             BigDecimal balanceAfter = booked && line.saldo != null && line.saldo.value != null
                     ? line.saldo.value.getBigDecimalValue() : null;
             String payee = line.other == null ? null : joinNonBlank(line.other.name, line.other.name2);
-            String rawUsage = line.usage == null ? "" : String.join(" ", line.usage).trim();
+            String rawUsage = line.usage == null ? "" : String.join(" ", line.usage);
             if (rawUsage.isBlank() && line.additional != null) {
-                rawUsage = line.additional.trim();
+                rawUsage = line.additional;
             }
-            String purpose = FinTPurposeMarkerParser.normalizePurpose(rawUsage);
+            String purpose = rawUsage;
 
             // Merge structured markers from usage text into typed fields that are absent;
             // direct FinTS values always take precedence.

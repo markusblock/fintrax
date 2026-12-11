@@ -149,10 +149,10 @@ public class RuleEngine {
         return switch (field) {
             case PAYEE_NAME -> Arrays.asList(transaction.getPayeeDisplay() != null
                     ? transaction.getPayeeDisplay() : transaction.getOriginalPayee());
-            case PURPOSE -> Arrays.asList(transaction.getPurpose());
+            case PURPOSE -> Arrays.asList(transaction.displayPurpose());
             case PAYEE_OR_PURPOSE -> Arrays.asList(
                     transaction.getPayeeDisplay() != null ? transaction.getPayeeDisplay() : transaction.getOriginalPayee(),
-                    transaction.getPurpose());
+                    transaction.displayPurpose());
             case AMOUNT -> List.of(transaction.getAmount().toString());
             case ACCOUNT -> List.of(transaction.getAccountId().toString());
             case TRANSACTION_TYPE -> Arrays.asList(transaction.getTransactionType());
@@ -166,7 +166,7 @@ public class RuleEngine {
                 ? Set.of() : new HashSet<>(transaction.getLabelIds());
         if (matchedRules.isEmpty()) {
             return new TransactionRulePreview(transaction.getId(), transaction.getBookingDate(),
-                    transaction.getValueDate(), payee(transaction), transaction.getPurpose(),
+                    transaction.getValueDate(), payee(transaction), transaction.displayPurpose(),
                     transaction.getAmount(), transaction.getAccountId(), transaction.getCategoryId(),
                     transaction.getCategoryId(), currentLabels, currentLabels,
                     transaction.getNote(), transaction.getNote(), List.of());
@@ -193,7 +193,7 @@ public class RuleEngine {
                 .forEach(proposedLabels::add);
 
         return new TransactionRulePreview(transaction.getId(), transaction.getBookingDate(),
-                transaction.getValueDate(), payee(transaction), transaction.getPurpose(),
+                transaction.getValueDate(), payee(transaction), transaction.displayPurpose(),
                 transaction.getAmount(), transaction.getAccountId(), transaction.getCategoryId(),
                 assignedCategoryId, currentLabels, proposedLabels, transaction.getNote(), proposedNote,
                 matchedRules.stream().map(Rule::getName).toList());
