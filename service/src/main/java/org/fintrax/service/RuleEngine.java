@@ -2,7 +2,6 @@ package org.fintrax.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.model.*;
-import org.fintrax.store.StoreManager;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -21,11 +20,11 @@ import java.util.regex.PatternSyntaxException;
 @Slf4j
 @Service
 public class RuleEngine {
-    private final StoreManager store;
+    private final PersistenceService persistence;
     private final ActivityLogger activityLogger;
 
-    public RuleEngine(StoreManager store, ActivityLogger activityLogger) {
-        this.store = store;
+    public RuleEngine(PersistenceService persistence, ActivityLogger activityLogger) {
+        this.persistence = persistence;
         this.activityLogger = activityLogger;
     }
 
@@ -33,7 +32,7 @@ public class RuleEngine {
         TransactionRulePreview preview = previewTransaction(transaction, enabledRules(), null, false);
         if (!preview.matchedRuleNames().isEmpty()) {
             applyPreview(transaction, preview);
-            store.store(transaction);
+            persistence.save(transaction);
             log.debug("Rules matched transaction {}: {}", transaction.getId(), preview.matchedRuleNames());
         }
         return List.of(transaction);
@@ -41,7 +40,7 @@ public class RuleEngine {
 
     public RuleApplicationPreview previewRules(boolean onlyFillMissing) {
         List<Rule> enabledRules = enabledRules();
-        List<TransactionRulePreview> matchingTransactions = store.getRoot().getTransactions().stream()
+        List<TransactionRulePreview> matchingTransactions = persistence.root().getTransactions().stream()
                 .map(transaction -> previewTransaction(transaction, enabledRules, null, onlyFillMissing))
                 .filter(preview -> !preview.matchedRuleNames().isEmpty())
                 .toList();
@@ -51,7 +50,7 @@ public class RuleEngine {
     public RuleApplicationPreview previewRulesForTransactions(List<Long> transactionIds, boolean onlyFillMissing) {
         Set<Long> requestedIds = Set.copyOf(transactionIds);
         List<Rule> enabledRules = enabledRules();
-        List<TransactionRulePreview> matchingTransactions = store.getRoot().getTransactions().stream()
+        List<TransactionRulePreview> matchingTransactions = persistence.root().getTransactions().stream()
                 .filter(transaction -> requestedIds.contains(transaction.getId()))
                 .map(transaction -> previewTransaction(transaction, enabledRules, null, onlyFillMissing))
                 .filter(preview -> !preview.matchedRuleNames().isEmpty())
@@ -60,7 +59,7 @@ public class RuleEngine {
     }
 
     public RuleApplicationPreview previewSingleRule(Long ruleId, boolean onlyFillMissing) {
-        Rule selectedRule = store.getRule(ruleId);
+        Rule selectedRule = persistence.findRule(ruleId);
         if (selectedRule == null) {
             throw new IllegalArgumentException("Rule not found: " + ruleId);
         }
@@ -69,7 +68,7 @@ public class RuleEngine {
         }
 
         List<Rule> enabledRules = enabledRules();
-        List<TransactionRulePreview> matchingTransactions = store.getRoot().getTransactions().stream()
+        List<TransactionRulePreview> matchingTransactions = persistence.root().getTransactions().stream()
                 .filter(transaction -> matchesRule(transaction, selectedRule))
                 .map(transaction -> previewTransaction(transaction, enabledRules, selectedRule, onlyFillMissing))
                 .toList();
@@ -78,19 +77,19 @@ public class RuleEngine {
 
     public void applyReviewedRules(RuleApplicationPreview preview) {
         for (TransactionRulePreview reviewed : preview.transactionsWithChanges()) {
-            Transaction transaction = store.getTransaction(reviewed.transactionId());
+            Transaction transaction = persistence.findTransaction(reviewed.transactionId());
             if (transaction == null) {
                 continue;
             }
             applyPreview(transaction, reviewed);
             transaction.setUpdatedAt(LocalDateTime.now());
-            store.store(transaction);
+            persistence.save(transaction);
         }
         log.info("Applied reviewed rules to {} transactions", preview.transactionsWithChanges().size());
     }
 
     private List<Rule> enabledRules() {
-        return store.getRoot().getRules().stream()
+        return persistence.root().getRules().stream()
                 .filter(Rule::isEnabled)
                 .sorted((first, second) -> Integer.compare(first.getPriority(), second.getPriority()))
                 .toList();
@@ -212,26 +211,26 @@ public class RuleEngine {
     }
 
     public List<Transaction> previewRule(Rule rule) {
-        return store.getRoot().getTransactions().stream()
+        return persistence.root().getTransactions().stream()
                 .filter(transaction -> matchesRule(transaction, rule))
                 .toList();
     }
 
     public int countMatchingTransactions(Rule rule) {
-        return (int) store.getRoot().getTransactions().stream()
+        return (int) persistence.root().getTransactions().stream()
                 .filter(transaction -> matchesRule(transaction, rule))
                 .count();
     }
 
     public RuleMatchSummary getMatchSummary(Rule rule) {
-        List<Rule> otherRules = store.getRoot().getRules().stream()
+        List<Rule> otherRules = persistence.root().getRules().stream()
                 .filter(candidate -> !Objects.equals(candidate.getId(), rule.getId()))
                 .sorted((first, second) -> Integer.compare(first.getPriority(), second.getPriority()))
                 .toList();
         int matchingTransactions = 0;
         int conflictingTransactions = 0;
         Set<Long> conflictingRuleIds = new HashSet<>();
-        for (Transaction transaction : store.getRoot().getTransactions()) {
+        for (Transaction transaction : persistence.root().getTransactions()) {
             if (!matchesRule(transaction, rule)) continue;
             matchingTransactions++;
             List<Rule> matchedOtherRules = otherRules.stream()
@@ -252,11 +251,11 @@ public class RuleEngine {
 
     public Map<Long, List<RuleMatchSummary.MatchingRule>> getMatchingRulesForTransactions(List<Long> transactionIds) {
         Set<Long> requestedIds = Set.copyOf(transactionIds);
-        List<Rule> rules = store.getRoot().getRules().stream()
+        List<Rule> rules = persistence.root().getRules().stream()
                 .sorted((first, second) -> Integer.compare(first.getPriority(), second.getPriority()))
                 .toList();
         Map<Long, List<RuleMatchSummary.MatchingRule>> matchingRulesByTransaction = new HashMap<>();
-        for (Transaction transaction : store.getRoot().getTransactions()) {
+        for (Transaction transaction : persistence.root().getTransactions()) {
             if (requestedIds.contains(transaction.getId())) {
                 List<RuleMatchSummary.MatchingRule> matchingRules = rules.stream()
                         .filter(candidate -> matchesRule(transaction, candidate))

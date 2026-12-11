@@ -41,11 +41,13 @@ class SettingsControllerTest extends AbstractUITest {
 
         Button applyRulesButton = lookup("#applyRulesAfterImport").query();
         assertTrue(applyRulesButton.isVisible());
-        clickOn(applyRulesButton);
+        Platform.runLater(applyRulesButton::fire);
+        WaitForAsyncUtils.waitForFxEvents();
 
         Label emptyResult = lookup("#ruleReviewEmptyResult").query();
         assertTrue(emptyResult.isVisible());
-        clickOn(lookup("#cancelRuleReviewButton").<Button>query());
+        Platform.runLater(() -> lookup("#cancelRuleReviewButton").<Button>query().fire());
+        WaitForAsyncUtils.waitForFxEvents();
     }
 
     @Test

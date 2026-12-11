@@ -1,51 +1,53 @@
 package org.fintrax.service;
 
 import org.fintrax.config.I18n;
+
 import org.fintrax.model.*;
-import org.fintrax.store.StoreManager;
-import org.junit.jupiter.api.AfterEach;
+
 import org.junit.jupiter.api.BeforeEach;
+
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Path;
+
 import java.time.LocalDate;
+
 import java.time.format.DateTimeFormatter;
+
 import java.time.format.FormatStyle;
-import java.util.Comparator;
+
 import java.util.List;
+
 import java.util.Locale;
+
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class TransactionServiceTest {
-    private Path tempDir;
-    private StoreManager store;
+    private InMemoryPersistence persistence;
     private ActivityLogger activityLogger;
+
     private TransactionService transactionService;
+
     private AccountService accountService;
+
     private CategoryService categoryService;
+
     private LabelService labelService;
 
     @BeforeEach
-    void setUp() throws Exception {
-        tempDir = Files.createTempDirectory("fintrax-test");
-        store = new StoreManager(tempDir);
-        activityLogger = new ActivityLogger(store);
-        transactionService = new TransactionService(store, activityLogger);
-        accountService = new AccountService(store, activityLogger);
-        categoryService = new CategoryService(store, activityLogger);
-        labelService = new LabelService(store, activityLogger);
-    }
+    void setUp() {
+        persistence = new InMemoryPersistence();
+        activityLogger = new ActivityLogger(persistence);
 
-    @AfterEach
-    void tearDown() throws Exception {
-        store.shutdown();
-        Files.walk(tempDir).sorted(Comparator.reverseOrder()).forEach(p -> {
-            try { Files.delete(p); } catch (Exception e) {}
-        });
+        transactionService = new TransactionService(persistence, activityLogger);
+
+        accountService = new AccountService(persistence, activityLogger);
+
+        categoryService = new CategoryService(persistence, activityLogger);
+
+        labelService = new LabelService(persistence, activityLogger);
     }
 
     @Test
@@ -66,19 +68,21 @@ class TransactionServiceTest {
         Transaction created = transactionService.createTransaction(tx);
 
         assertNotNull(created.getId());
+
         assertEquals("REWE", created.getOriginalPayee());
     }
 
     @Test
-    void createTransactionAllocatesIdAfterTransactionsImportedDirectlyIntoStore() {
+    void createTransactionAllocatesIdAfterTransactionIsAddedDirectlyToRoot() {
         Transaction hibiscusImported = Transaction.builder().id(1L).originalPayee("Imported").build();
-        store.getRoot().getTransactions().add(hibiscusImported);
-        store.store(store.getRoot().getTransactions());
+
+        persistence.root().getTransactions().add(hibiscusImported);
 
         Transaction synced = transactionService.createTransaction(
                 Transaction.builder().originalPayee("Synced").build());
 
         assertNotEquals(hibiscusImported.getId(), synced.getId());
+
         assertSame(synced, transactionService.getTransaction(synced.getId()).orElseThrow());
     }
 
@@ -97,11 +101,17 @@ class TransactionServiceTest {
         transactionService.updateFromBank(stored, received);
 
         Transaction reloaded = transactionService.getTransaction(stored.getId()).orElseThrow();
+
         assertEquals("E2E-123", reloaded.getEndToEndId());
+
         assertEquals("MANDATE-123", reloaded.getMandateId());
+
         assertEquals("CREDITOR-123", reloaded.getCreditorId());
+
         assertEquals("CUSTOMER-123", reloaded.getCustomerReference());
+
         assertEquals("PRIMANOTA-123", reloaded.getPrimanota());
+
         assertEquals("166", reloaded.getGvCode());
     }
 
@@ -125,6 +135,7 @@ class TransactionServiceTest {
                 null, null, null, null, null));
 
         assertEquals(1, filtered.size());
+
         assertEquals("A", filtered.get(0).getOriginalPayee());
     }
 
@@ -132,15 +143,19 @@ class TransactionServiceTest {
     void dateRangeMatchesOnlyBookingDateInclusively() {
         LocalDate fromDate = LocalDate.of(2024, 1, 1);
         LocalDate toDate = LocalDate.of(2024, 2, 1);
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("booking date match").amount(BigDecimal.ONE)
                 .bookingDate(fromDate).valueDate(toDate.plusDays(1)).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("value date match").amount(BigDecimal.ONE)
                 .bookingDate(fromDate.minusDays(1)).valueDate(toDate).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("no date match").amount(BigDecimal.ONE)
                 .bookingDate(fromDate.minusDays(1)).valueDate(toDate.plusDays(1)).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("no dates").amount(BigDecimal.ONE).build());
 
@@ -160,10 +175,13 @@ class TransactionServiceTest {
 
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("parent").categoryId(parent.getId()).amount(BigDecimal.ONE).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("child").categoryId(child.getId()).amount(BigDecimal.ONE).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("grandchild").categoryId(grandchild.getId()).amount(BigDecimal.ONE).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("unrelated").categoryId(unrelated.getId()).amount(BigDecimal.ONE).build());
 
@@ -177,8 +195,10 @@ class TransactionServiceTest {
     @Test
     void noCategoryFilterIncludesOnlyTransactionsWithoutCategory() {
         Category category = categoryService.createCategory("Food", null, null);
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("categorized").categoryId(category.getId()).amount(BigDecimal.ONE).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("uncategorized").amount(BigDecimal.ONE).build());
 
@@ -192,8 +212,10 @@ class TransactionServiceTest {
     @Test
     void noLabelsFilterIncludesOnlyTransactionsWithoutLabels() {
         org.fintrax.model.Label label = labelService.createLabel("Urgent", "#1976d2", null);
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("labeled").labelIds(Set.of(label.getId())).amount(BigDecimal.ONE).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("unlabeled").amount(BigDecimal.ONE).build());
 
@@ -208,6 +230,7 @@ class TransactionServiceTest {
     void amountFiltersExcludeTransactionsWithoutAmount() {
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("with amount").amount(BigDecimal.TEN).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("without amount").build());
 
@@ -221,13 +244,18 @@ class TransactionServiceTest {
     @Test
     void labelFilterRequiresEverySelectedLabel() {
         org.fintrax.model.Label urgent = labelService.createLabel("Urgent", "#1976d2", null);
+
         org.fintrax.model.Label travel = labelService.createLabel("Travel", "#cc4400", null);
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("both labels").labelIds(Set.of(urgent.getId(), travel.getId())).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("urgent only").labelIds(Set.of(urgent.getId())).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("travel only").labelIds(Set.of(travel.getId())).build());
+
         transactionService.createTransaction(Transaction.builder().originalPayee("no labels").build());
 
         List<Transaction> filtered = transactionService.filterTransactions(new TransactionFilter(
@@ -241,6 +269,7 @@ class TransactionServiceTest {
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("dated").amount(BigDecimal.ONE)
                 .bookingDate(LocalDate.of(2024, 1, 15)).build());
+
         transactionService.createTransaction(Transaction.builder()
                 .originalPayee("undated").amount(BigDecimal.ONE).build());
 
@@ -270,12 +299,14 @@ class TransactionServiceTest {
                 null, null, null, null, null, null, null, "rewe"));
 
         assertEquals(1, filtered.size());
+
         assertEquals("REWE Markt", filtered.get(0).getOriginalPayee());
     }
 
     @Test
     void searchMatchesCategoryLabelAmountAndBookingDate() {
         Category category = categoryService.createCategory("Utilities", null, null);
+
         org.fintrax.model.Label label = labelService.createLabel("Urgent", "#1976d2", null);
         BigDecimal amount = new BigDecimal("1234.56");
         LocalDate bookingDate = LocalDate.of(2024, 2, 10);
@@ -290,12 +321,14 @@ class TransactionServiceTest {
 
         DateTimeFormatter displayDateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
                 .withLocale(I18n.getCurrentLocale());
+
         for (String searchText : List.of("utilities", "urgent",
                 String.format(I18n.getCurrentLocale(), "%,.2f EUR", amount.doubleValue()),
                 amount.toPlainString(),
                 bookingDate.toString(), displayDateFormatter.format(bookingDate))) {
             List<Transaction> filtered = transactionService.filterTransactions(new TransactionFilter(
                     null, null, null, null, null, null, null, searchText));
+
             assertEquals(List.of(transaction), filtered, "search should match: " + searchText);
         }
     }
@@ -304,6 +337,7 @@ class TransactionServiceTest {
     void searchMatchesDisplayedAmountInConfiguredLocale() {
         Locale previousDefaultLocale = Locale.getDefault();
         Locale previousI18nLocale = I18n.getCurrentLocale();
+
         try {
             Locale.setDefault(Locale.US);
             I18n.setLocale(Locale.GERMAN);
@@ -363,6 +397,7 @@ class TransactionServiceTest {
         transactionService.bulkUpdateCategory(List.of(tx1.getId(), tx2.getId()), category.getId());
 
         assertEquals(category.getId(), transactionService.getTransaction(tx1.getId()).get().getCategoryId());
+
         assertEquals(category.getId(), transactionService.getTransaction(tx2.getId()).get().getCategoryId());
     }
 
@@ -376,6 +411,7 @@ class TransactionServiceTest {
         transactionService.bulkAddLabel(List.of(tx1.getId(), tx2.getId()), 2L);
 
         assertEquals(Set.of(1L, 2L), transactionService.getTransaction(tx1.getId()).orElseThrow().getLabelIds());
+
         assertEquals(Set.of(2L), transactionService.getTransaction(tx2.getId()).orElseThrow().getLabelIds());
     }
 

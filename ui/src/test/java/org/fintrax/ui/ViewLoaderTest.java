@@ -1,16 +1,27 @@
 package org.fintrax.ui;
 
 import javafx.scene.Parent;
+import org.fintrax.service.InMemoryPersistence;
+import org.fintrax.service.PersistenceService;
+import org.fintrax.store.StoreManager;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ViewLoaderTest extends AbstractUITest {
     private static final String[] SUPPORTED_VIEWS = {
             "main", "bankAccounts", "transactions", "classifications", "rules",
             "activityLog", "settings", "addAccountDialog", "editAccountDialog"
     };
+
+    @Test
+    void uiTestContextDoesNotInitializeEclipseStore() {
+        assertInstanceOf(InMemoryPersistence.class, applicationContext.getBean(PersistenceService.class));
+        assertTrue(applicationContext.getBeansOfType(StoreManager.class).isEmpty());
+    }
 
     @Test
     void loadsEveryViewWithSpringPrototypeController() throws Exception {

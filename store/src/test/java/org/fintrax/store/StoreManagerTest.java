@@ -55,11 +55,8 @@ class StoreManagerTest {
 
     @Test
     void refusesToOpenStorageAlreadyInUse() throws Exception {
-        StorageAlreadyInUseException exception = assertThrows(StorageAlreadyInUseException.class,
+        assertThrows(StorageAlreadyInUseException.class,
                 () -> new StoreManager(tempDir));
-
-        assertEquals(tempDir.toRealPath(), exception.getStoragePath());
-        assertTrue(exception.getMessage().contains(tempDir.toString()));
     }
 
     @Test

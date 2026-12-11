@@ -1,37 +1,25 @@
 package org.fintrax.service;
 
 import org.fintrax.model.*;
-import org.fintrax.store.StoreManager;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Comparator;
+import org.junit.jupiter.api.BeforeEach;
+
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class LabelServiceTest {
-    private Path tempDir;
-    private StoreManager store;
+    private InMemoryPersistence persistence;
     private ActivityLogger activityLogger;
+
     private LabelService labelService;
 
     @BeforeEach
-    void setUp() throws Exception {
-        tempDir = Files.createTempDirectory("fintrax-test");
-        store = new StoreManager(tempDir);
-        activityLogger = new ActivityLogger(store);
-        labelService = new LabelService(store, activityLogger);
-    }
+    void setUp() {
+        persistence = new InMemoryPersistence();
+        activityLogger = new ActivityLogger(persistence);
 
-    @AfterEach
-    void tearDown() throws Exception {
-        store.shutdown();
-        Files.walk(tempDir).sorted(Comparator.reverseOrder()).forEach(p -> {
-            try { Files.delete(p); } catch (Exception e) {}
-        });
+        labelService = new LabelService(persistence, activityLogger);
     }
 
     @Test
@@ -39,7 +27,9 @@ class LabelServiceTest {
         Label label = labelService.createLabel("Important", "#FF0000", "High priority");
 
         assertNotNull(label.getId());
+
         assertEquals("Important", label.getName());
+
         assertEquals("#FF0000", label.getColor());
     }
 
@@ -62,11 +52,13 @@ class LabelServiceTest {
                 .valueDate(java.time.LocalDate.now())
                 .checksum("c1")
                 .build();
+
         tx.getLabelIds().add(label.getId());
-        store.getRoot().getTransactions().add(tx);
+
+        persistence.root().getTransactions().add(tx);
 
         labelService.deleteLabel(label.getId());
 
-        assertTrue(store.getRoot().getTransactions().get(0).getLabelIds().isEmpty());
+        assertTrue(persistence.root().getTransactions().get(0).getLabelIds().isEmpty());
     }
 }

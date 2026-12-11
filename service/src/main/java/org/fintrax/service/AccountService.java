@@ -2,7 +2,6 @@ package org.fintrax.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.model.*;
-import org.fintrax.store.StoreManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -14,25 +13,25 @@ import java.util.Optional;
 @Slf4j
 @Service
 public class AccountService {
-    private final StoreManager store;
+    private final PersistenceService persistence;
     private final ActivityLogger activityLogger;
     private final BankService bankService;
     private long nextId = 1;
 
     @Autowired
-    public AccountService(StoreManager store, ActivityLogger activityLogger, BankService bankService) {
-        this.store = store;
+    public AccountService(PersistenceService persistence, ActivityLogger activityLogger, BankService bankService) {
+        this.persistence = persistence;
         this.activityLogger = activityLogger;
         this.bankService = bankService;
         initializeNextId();
     }
 
-    public AccountService(StoreManager store, ActivityLogger activityLogger) {
-        this(store, activityLogger, null);
+    public AccountService(PersistenceService persistence, ActivityLogger activityLogger) {
+        this(persistence, activityLogger, null);
     }
 
     private void initializeNextId() {
-        nextId = store.getRoot().getAccounts().stream()
+        nextId = persistence.root().getAccounts().stream()
                 .mapToLong(BankAccount::getId)
                 .max()
                 .orElse(0) + 1;
@@ -63,8 +62,8 @@ public class AccountService {
                 .updatedAt(LocalDateTime.now(ZoneId.systemDefault()))
                 .build();
 
-        store.getRoot().getAccounts().add(account);
-        store.store(store.getRoot().getAccounts());
+        persistence.root().getAccounts().add(account);
+        persistence.save(persistence.root().getAccounts());
 
         activityLogger.log(ActivityAction.CREATE, EntityType.ACCOUNT, account.getId(),
                 "Created bank account");
@@ -87,23 +86,23 @@ public class AccountService {
                 .createdAt(LocalDateTime.now(ZoneId.systemDefault()))
                 .updatedAt(LocalDateTime.now(ZoneId.systemDefault()))
                 .build();
-        store.getRoot().getAccounts().add(account);
-        store.store(store.getRoot().getAccounts());
+        persistence.root().getAccounts().add(account);
+        persistence.save(persistence.root().getAccounts());
         activityLogger.log(ActivityAction.CREATE, EntityType.ACCOUNT, account.getId(), "Created bank account");
         return account;
     }
 
     public Optional<BankAccount> getAccount(Long id) {
-        return Optional.ofNullable(store.getAccount(id));
+        return Optional.ofNullable(persistence.findAccount(id));
     }
 
     public List<BankAccount> getAllAccounts() {
-        return List.copyOf(store.getRoot().getAccounts());
+        return List.copyOf(persistence.root().getAccounts());
     }
 
     public BankAccount updateAccount(Long id, String bankName, String bic, String accountHolder,
                                      AccountType accountType, String comment) {
-        BankAccount account = store.getAccount(id);
+        BankAccount account = persistence.findAccount(id);
         if (account == null) {
             throw new IllegalArgumentException("Account not found: " + id);
         }
@@ -112,7 +111,7 @@ public class AccountService {
 
     public BankAccount updateAccount(Long id, String bankName, String bic, String fintsServerUrl,
                                      String accountHolder, AccountType accountType, String comment) {
-        BankAccount account = store.getAccount(id);
+        BankAccount account = persistence.findAccount(id);
         if (account == null) {
             throw new IllegalArgumentException("Account not found: " + id);
         }
@@ -134,7 +133,7 @@ public class AccountService {
             }
         }
 
-        store.store(account);
+        persistence.save(account);
 
         activityLogger.log(ActivityAction.UPDATE, EntityType.ACCOUNT, id,
                 "Updated account: " + bankName);
@@ -145,7 +144,7 @@ public class AccountService {
 
     public BankAccount updateAccount(Long id, String accountName, String accountHolder,
                                      AccountType accountType, String currency, String comment) {
-        BankAccount account = store.getAccount(id);
+        BankAccount account = persistence.findAccount(id);
         if (account == null) {
             throw new IllegalArgumentException("Account not found: " + id);
         }
@@ -155,7 +154,7 @@ public class AccountService {
 
     public BankAccount updateAccount(Long id, Long bankId, String accountName, String accountHolder,
                                      AccountType accountType, String currency, String comment) {
-        BankAccount account = store.getAccount(id);
+        BankAccount account = persistence.findAccount(id);
         if (account == null) {
             throw new IllegalArgumentException("Account not found: " + id);
         }
@@ -166,13 +165,13 @@ public class AccountService {
         account.setCurrency(currency == null || currency.isBlank() ? "EUR" : currency.trim());
         account.setComment(comment);
         account.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
-        store.store(account);
+        persistence.save(account);
         activityLogger.log(ActivityAction.UPDATE, EntityType.ACCOUNT, id, "Updated bank account");
         return account;
     }
 
     public BankAccount setSyncExcluded(Long id, boolean syncExcluded) {
-        BankAccount account = store.getAccount(id);
+        BankAccount account = persistence.findAccount(id);
         if (account == null) {
             throw new IllegalArgumentException("Account not found: " + id);
         }
@@ -182,21 +181,21 @@ public class AccountService {
 
         account.setSyncExcluded(syncExcluded);
         account.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
-        store.store(account);
+        persistence.save(account);
         activityLogger.log(ActivityAction.UPDATE, EntityType.ACCOUNT, id, "Changed bank sync exclusion");
         return account;
     }
 
     public void deleteAccount(Long id) {
-        BankAccount account = store.getAccount(id);
+        BankAccount account = persistence.findAccount(id);
         if (account == null) {
             throw new IllegalArgumentException("Account not found: " + id);
         }
 
-        store.getRoot().getAccounts().remove(account);
-        store.getRoot().getTransactions().removeIf(t -> t.getAccountId().equals(id));
-        store.store(store.getRoot().getAccounts());
-        store.store(store.getRoot().getTransactions());
+        persistence.root().getAccounts().remove(account);
+        persistence.root().getTransactions().removeIf(t -> t.getAccountId().equals(id));
+        persistence.save(persistence.root().getAccounts());
+        persistence.save(persistence.root().getTransactions());
         if (bankService != null) {
             bankService.deleteIfUnused(account.getBankId());
         }
@@ -208,7 +207,7 @@ public class AccountService {
     }
 
     public void updateBalance(Long id, java.math.BigDecimal balance, LocalDateTime balanceDate) {
-        BankAccount account = store.getAccount(id);
+        BankAccount account = persistence.findAccount(id);
         if (account == null) {
             throw new IllegalArgumentException("Account not found: " + id);
         }
@@ -217,11 +216,11 @@ public class AccountService {
         account.setBalanceDate(balanceDate);
         account.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
 
-        store.store(account);
+        persistence.save(account);
     }
 
     public void updateLastSync(Long id, LocalDateTime syncTime) {
-        BankAccount account = store.getAccount(id);
+        BankAccount account = persistence.findAccount(id);
         if (account == null) {
             throw new IllegalArgumentException("Account not found: " + id);
         }
@@ -229,6 +228,6 @@ public class AccountService {
         account.setLastSyncAt(syncTime);
         account.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
 
-        store.store(account);
+        persistence.save(account);
     }
 }

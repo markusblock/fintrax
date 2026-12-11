@@ -21,13 +21,13 @@ import org.fintrax.service.ActivityLogger;
 import org.fintrax.service.AccountService;
 import org.fintrax.service.BankService;
 import org.fintrax.service.CategoryService;
+import org.fintrax.service.PersistenceService;
 import org.fintrax.service.RuleService;
 import org.fintrax.service.SyncProgress;
 import org.fintrax.service.SyncResult;
 import org.fintrax.service.SyncService;
 import org.fintrax.service.TransactionRulePreview;
 import org.fintrax.service.TransactionService;
-import org.fintrax.store.StoreManager;
 import org.fintrax.ui.AbstractUITest;
 import org.fintrax.ui.FintraxUI;
 import org.fintrax.ui.ViewLoader;
@@ -124,7 +124,8 @@ class BankAccountsControllerTest extends AbstractUITest {
         LocalDateTime createdAt = account.getCreatedAt();
         BankService bankService = applicationContext.getBean(BankService.class);
 
-        clickOn("#editAccountButton-" + account.getId());
+        Platform.runLater(() -> lookup("#editAccountButton-" + account.getId()).<Button>query().fire());
+        WaitForAsyncUtils.waitForFxEvents();
 
         CheckBox skipBankSync = lookup("#syncExcludedCheckBox").query();
         assertFalse(skipBankSync.isSelected());
@@ -142,7 +143,7 @@ class BankAccountsControllerTest extends AbstractUITest {
             lookup("#accountCommentField").<TextArea>query().setText("Updated comment");
             skipBankSync.setSelected(true);
         });
-        clickOn("#saveAccountButton");
+        Platform.runLater(() -> lookup("#saveAccountButton").<Button>query().fire());
         WaitForAsyncUtils.waitForFxEvents();
 
         BankAccount updated = accountService.getAccount(account.getId()).orElseThrow();
@@ -188,12 +189,14 @@ class BankAccountsControllerTest extends AbstractUITest {
                 .isUnviewedNew(olderTransaction.getId()));
 
         Button applyRules = lookup("#applyRulesToNewTransactions").query();
-        clickOn(applyRules);
+        Platform.runLater(applyRules::fire);
+        WaitForAsyncUtils.waitForFxEvents();
 
         TableView<TransactionRulePreview> reviewTable = lookup("#ruleReviewTable").query();
         assertEquals(List.of(newTransaction.getId()), reviewTable.getItems().stream()
                 .map(TransactionRulePreview::transactionId).toList());
-        clickOn(lookup("#cancelRuleReviewButton").<Button>query());
+        Platform.runLater(() -> lookup("#cancelRuleReviewButton").<Button>query().fire());
+        WaitForAsyncUtils.waitForFxEvents();
 
         Transaction unchanged = applicationContext.getBean(TransactionService.class)
                 .getTransaction(newTransaction.getId()).orElseThrow();
@@ -222,7 +225,7 @@ class BankAccountsControllerTest extends AbstractUITest {
         try {
             AccountService accountService = applicationContext.getBean(AccountService.class);
             BankService bankService = applicationContext.getBean(BankService.class);
-            StoreManager store = applicationContext.getBean(StoreManager.class);
+            PersistenceService persistence = applicationContext.getBean(PersistenceService.class);
             ActivityLogger activityLogger = applicationContext.getBean(ActivityLogger.class);
             BankAccount otherBankAccount = accountService.createAccount("DE12500105170648489890", null,
                     "Other Bank", "User", AccountType.GIRO, null);
@@ -230,7 +233,7 @@ class BankAccountsControllerTest extends AbstractUITest {
             failedAccount.setBankId(999L);
             otherBankAccount.setBankId(1000L);
             List<Long> attemptedAccountIds = new ArrayList<>();
-            SyncService authenticationFailingSyncService = new SyncService(store,
+            SyncService authenticationFailingSyncService = new SyncService(persistence,
                     applicationContext.getBean(BankingProtocol.class),
                     applicationContext.getBean(TransactionService.class), accountService, activityLogger, bankService) {
                 @Override
@@ -392,7 +395,8 @@ class BankAccountsControllerTest extends AbstractUITest {
         assertEquals("", ((Label) dialogRoot.lookup(
                 "#syncProgressDetail_" + account.getId())).getText());
         assertFalse(dialogRoot.lookup("#syncProgressAccountBody_" + account.getId()).isVisible());
-        clickOn("#syncReportCloseButton");
+        Platform.runLater(() -> lookup("#syncReportCloseButton").<Button>query().fire());
+        WaitForAsyncUtils.waitForFxEvents();
         assertTrue(cancelled.get());
         assertFalse(dialogStage.isShowing());
     }

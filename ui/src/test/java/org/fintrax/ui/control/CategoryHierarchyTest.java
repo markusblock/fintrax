@@ -1,6 +1,7 @@
 package org.fintrax.ui.control;
 
 import org.fintrax.model.Category;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -15,7 +16,7 @@ class CategoryHierarchyTest {
         Category groceries = Category.builder().id(2L).name("Groceries").parentId(food.getId()).build();
         Category supermarket = Category.builder().id(3L).name("Supermarket").parentId(groceries.getId()).build();
 
-        assertEquals("Food → Groceries → Supermarket",
+        Assertions.assertEquals("Food → Groceries → Supermarket",
                 CategoryHierarchy.displayPaths(List.of(supermarket, food, groceries)).apply(supermarket));
     }
 

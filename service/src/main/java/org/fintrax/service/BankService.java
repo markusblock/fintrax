@@ -7,7 +7,6 @@ import org.fintrax.fintx.BankDirectoryEntry;
 import org.fintrax.model.Bank;
 import org.fintrax.model.BankAccount;
 import org.fintrax.store.DataRoot;
-import org.fintrax.store.StoreManager;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -20,12 +19,12 @@ import java.util.Optional;
 @Slf4j
 @Service
 public class BankService {
-    private final StoreManager store;
+    private final PersistenceService persistence;
     private final BankingProtocol bankingProtocol;
     private long nextId;
 
-    public BankService(StoreManager store, BankingProtocol bankingProtocol) {
-        this.store = store;
+    public BankService(PersistenceService persistence, BankingProtocol bankingProtocol) {
+        this.persistence = persistence;
         this.bankingProtocol = bankingProtocol;
         ensureBankProfiles();
         initializeNextId();
@@ -33,14 +32,14 @@ public class BankService {
     }
 
     public List<Bank> getAllBanks() {
-        return List.copyOf(store.getRoot().getBanks());
+        return List.copyOf(persistence.root().getBanks());
     }
 
     public Optional<Bank> getBank(Long id) {
         if (id == null) {
             return Optional.empty();
         }
-        return store.getRoot().getBanks().stream()
+        return persistence.root().getBanks().stream()
                 .filter(bank -> id.equals(bank.getId()))
                 .findFirst();
     }
@@ -54,7 +53,7 @@ public class BankService {
         if (normalizedBlz == null) {
             return Optional.empty();
         }
-        return store.getRoot().getBanks().stream()
+        return persistence.root().getBanks().stream()
                 .filter(bank -> normalizedBlz.equals(normalizeBlz(bank.getBlz())))
                 .findFirst();
     }
@@ -64,7 +63,7 @@ public class BankService {
         if (normalizedBic == null) {
             return Optional.empty();
         }
-        return store.getRoot().getBanks().stream()
+        return persistence.root().getBanks().stream()
                 .filter(bank -> normalizedBic.equals(normalizeBic(bank.getBic())))
                 .findFirst();
     }
@@ -97,7 +96,7 @@ public class BankService {
         }
 
         Bank bank = createBankRecord(normalizedBlz, name, bic, fintsServerUrl, fintsUserId, fintsCustomerId, comment);
-        store.store(store.getRoot().getBanks());
+        persistence.save(persistence.root().getBanks());
         return bank;
     }
 
@@ -111,18 +110,18 @@ public class BankService {
         bank.setFintsCustomerId(trimToNull(fintsCustomerId));
         bank.setComment(trimToNull(comment));
         bank.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
-        store.store(bank);
+        persistence.save(bank);
         return bank;
     }
 
     public void deleteIfUnused(Long bankId) {
-        if (bankId == null || store.getRoot().getAccounts().stream()
+        if (bankId == null || persistence.root().getAccounts().stream()
                 .anyMatch(account -> bankId.equals(account.getBankId()))) {
             return;
         }
         getBank(bankId).ifPresent(bank -> {
-            store.getRoot().getBanks().remove(bank);
-            store.store(store.getRoot().getBanks());
+            persistence.root().getBanks().remove(bank);
+            persistence.save(persistence.root().getBanks());
         });
     }
 
@@ -156,20 +155,20 @@ public class BankService {
                 resolvedBic,
                 firstNonBlank(serverUrl, directoryEntry == null ? null : directoryEntry.pinTanAddress()),
                 null, null, null);
-        store.store(store.getRoot().getBanks());
+        persistence.save(persistence.root().getBanks());
         return bank;
     }
 
     private void migrateLegacyAccounts() {
-        DataRoot root = store.getRoot();
+        DataRoot root = persistence.root();
         boolean changed = false;
         for (BankAccount account : root.getAccounts()) {
             changed |= migrateLegacyAccount(account);
         }
 
         if (changed) {
-            store.store(root.getBanks());
-            store.store(root.getAccounts());
+            persistence.save(root.getBanks());
+            persistence.save(root.getAccounts());
         }
     }
 
@@ -233,18 +232,18 @@ public class BankService {
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
-        store.getRoot().getBanks().add(bank);
+        persistence.root().getBanks().add(bank);
         return bank;
     }
 
     private void ensureBankProfiles() {
-        if (store.getRoot().getBanks() == null) {
-            store.getRoot().setBanks(new ArrayList<>());
+        if (persistence.root().getBanks() == null) {
+            persistence.root().setBanks(new ArrayList<>());
         }
     }
 
     private void initializeNextId() {
-        nextId = store.getRoot().getBanks().stream()
+        nextId = persistence.root().getBanks().stream()
                 .mapToLong(Bank::getId)
                 .max()
                 .orElse(0) + 1;
