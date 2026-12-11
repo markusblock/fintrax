@@ -21,6 +21,7 @@ dependencies {
     implementation("org.controlsfx:controlsfx:${property("controlsfxVersion")}")
 
     testImplementation(project(":testkit"))
+    testImplementation(testFixtures(project(":service")))
     testImplementation("org.testfx:testfx-junit5:${property("testfxVersion")}")
     testImplementation("org.hamcrest:hamcrest:2.1")
 }

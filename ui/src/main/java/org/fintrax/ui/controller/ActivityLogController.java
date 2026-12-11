@@ -17,8 +17,8 @@ import javafx.util.StringConverter;
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.config.I18n;
 import org.fintrax.model.*;
+import org.fintrax.service.PersistenceService;
 import org.fintrax.service.SettingsService;
-import org.fintrax.store.StoreManager;
 import org.fintrax.ui.FintraxUI;
 import org.fintrax.ui.control.TableCellTooltips;
 import org.fintrax.ui.control.TableColumnConfig;
@@ -78,13 +78,13 @@ public class ActivityLogController {
     @FXML
     private DatePicker toDateFilter;
 
-    private final StoreManager storeManager;
+    private final PersistenceService persistence;
     private final SettingsService settingsService;
     private final ObservableList<ActivityLog> tableData = FXCollections.observableArrayList();
     private boolean updatingDateFilters;
 
-    public ActivityLogController(StoreManager storeManager, SettingsService settingsService) {
-        this.storeManager = storeManager;
+    public ActivityLogController(PersistenceService persistence, SettingsService settingsService) {
+        this.persistence = persistence;
         this.settingsService = settingsService;
     }
 
@@ -352,7 +352,7 @@ public class ActivityLogController {
     }
 
     private void loadLogs() {
-        List<ActivityLog> allLogs = storeManager.getRoot().getActivityLogs();
+        List<ActivityLog> allLogs = persistence.root().getActivityLogs();
         Optional<DateRange> dateRange = getDateRange();
         if (dateRange.isEmpty()) {
             return;
