@@ -1,5 +1,6 @@
 package org.fintrax.ui.control;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -7,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class SingleLineTextTest {
     @Test
     void replacesTabsAndLineBreaksWithSingleSpaces() {
-        assertEquals("First line second line third line",
+        Assertions.assertEquals("First line second line third line",
                 SingleLineText.normalize("First line\n\tsecond line\r\nthird line"));
     }
 
