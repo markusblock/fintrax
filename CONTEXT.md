@@ -132,6 +132,12 @@ An association between an incoming Hibiscus Transaction and an existing Fintrax 
 **Transaction Details**:
 User-facing information describing a transaction, including its account, dates, payees, purpose, amount, balance, type, booking status, and bank references. Source checksums, internal identifiers, and audit timestamps are not transaction details.
 
+**Raw Purpose**:
+The stored purpose text, retaining source markers and narrative text. It is shown in Transaction Details and used for transaction identity matching.
+
+**Display Purpose**:
+A derived presentation of Raw Purpose. It removes EREF, MREF, and CRED markers with their reference values, removes the SVWZ marker while keeping its narrative, preserves unknown markers, and normalizes whitespace. Transaction tables and text-based rules use Display Purpose.
+
 **Booked Transaction**:
 A transaction the financial institution confirms as booked.
 

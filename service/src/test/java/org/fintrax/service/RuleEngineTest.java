@@ -228,6 +228,24 @@ class RuleEngineTest {
     }
 
     @Test
+    void purposeRulesMatchDisplayPurposeAndPreviewDisplaysIt() {
+        BankAccount account = accountService.createAccount(
+                "DE89370400440532013000", null, "Corner Bank", "User", AccountType.GIRO, null);
+        Transaction transaction = transactionService.createTransaction(Transaction.builder()
+                .accountId(account.getId()).originalPayee("Unrelated payee")
+                .purpose("EREF+private-reference SVWZ+Invoice 42 for repairs")
+                .amount(BigDecimal.ONE).bookingDate(LocalDate.now()).valueDate(LocalDate.now()).build());
+        Rule rule = ruleService.createRule("Invoice purpose", List.of(
+                condition(MatchField.PURPOSE, Operator.CONTAINS, "invoice 42")), List.of());
+
+        assertEquals(1, ruleEngine.countMatchingTransactions(rule));
+        assertFalse(matches(MatchField.PURPOSE, Operator.CONTAINS, "private-reference"));
+        assertEquals("Invoice 42 for repairs", transaction.displayPurpose());
+        assertEquals("Invoice 42 for repairs",
+                ruleEngine.previewRules(false).matchingTransactions().getFirst().purpose());
+    }
+
+    @Test
     void payeeOrPurposeConditionAssignsCategoryWhenEitherTextFieldMatches() {
         BankAccount account = accountService.createAccount(
                 "DE89370400440532013000", null, "Bank", "User", AccountType.GIRO, null);

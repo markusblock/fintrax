@@ -84,7 +84,8 @@ class RulesControllerTest extends AbstractUITest {
         BankAccount account = accountService.createAccount(
                 "DE89370400440532013000", null, "Review Bank", "User", AccountType.GIRO, null);
         String suffix = Long.toString(System.nanoTime());
-        transactionPurpose = "Review purpose " + suffix;
+        transactionPurpose = "EREF+review-reference MREF+review-mandate CRED+review-creditor SVWZ+Review purpose "
+                + suffix;
         currentCategory = categoryService.createCategory("Review Current " + suffix, null, null);
         proposedCategory = categoryService.createCategory("Review Proposed " + suffix, null, null);
         var proposedLabel = labelService.createLabel("Review label " + suffix, null, null);
@@ -167,7 +168,7 @@ class RulesControllerTest extends AbstractUITest {
                         && preview.transactionId().equals(transaction.getId()))
                 .findFirst().orElseThrow();
         assertEquals(Pos.CENTER_RIGHT, amountCell.getAlignment());
-        assertEquals(transactionPurpose, reviewTable.getColumns().stream()
+        assertEquals(transaction.displayPurpose(), reviewTable.getColumns().stream()
                 .filter(column -> I18n.get("col.purpose").equals(column.getText()))
                 .findFirst().orElseThrow().getCellData(initialRow));
         assertEquals(currentCategory.getName(), reviewTable.getColumns().stream()
@@ -228,6 +229,25 @@ class RulesControllerTest extends AbstractUITest {
                 .getTransaction(transaction.getId()).orElseThrow();
         assertNotEquals(proposedCategory.getId(), unchanged.getCategoryId());
         assertEquals("Current note", unchanged.getNote());
+    }
+
+    @Test
+    void ruleTransactionTableShowsDisplayPurpose() {
+        TableView<Rule> rules = lookup("#ruleTable").query();
+        Rule selectedRule = rules.getItems().stream()
+                .filter(rule -> rule.getName().equals(ruleName)).findFirst().orElseThrow();
+        interact(() -> rules.getSelectionModel().select(selectedRule));
+
+        TableView<Transaction> transactions = lookup("#ruleTransactionsTable").query();
+        TableColumn<?, ?> purposeColumn = transactions.getColumns().stream()
+                .filter(column -> I18n.get("col.purpose").equals(column.getText()))
+                .findFirst().orElseThrow();
+        int rowIndex = transactions.getItems().indexOf(transaction);
+        assertTrue(rowIndex >= 0);
+        interact(() -> transactions.scrollTo(rowIndex));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertEquals(transaction.displayPurpose(),
+                cellForTransaction(transactions, purposeColumn, transaction).getText());
     }
 
     @Test

@@ -103,7 +103,7 @@ class TransactionsControllerTest extends AbstractUITest {
                 .accountId(detailAccount.getId())
                 .originalPayee("Cell popup test")
                 .payeeDisplay("Display popup test")
-                .purpose("Test transaction purpose")
+                .purpose("EREF+e2e-123 MREF+mandate-123 CRED+creditor-123 SVWZ+Test transaction purpose")
                 .amount(new BigDecimal("123.45"))
                 .bookingDate(LocalDate.now())
                 .valueDate(LocalDate.now().plusDays(1))
@@ -176,6 +176,24 @@ class TransactionsControllerTest extends AbstractUITest {
         assertEquals(label.getName(), chip.getText());
         assertEquals(javafx.scene.paint.Color.web(label.getColor()),
                 chip.getBackground().getFills().getFirst().getFill());
+    }
+
+    @Test
+    void transactionTableShowsDisplayPurposeWhileDetailsShowRawPurpose() throws TimeoutException {
+        TableView<Transaction> table = lookup("#transactionTable").query();
+        TableColumn<?, ?> purposeColumn = table.getColumns().stream()
+                .filter(column -> I18n.get("col.purpose").equals(column.getText()))
+                .findFirst().orElseThrow();
+
+        int rowIndex = table.getItems().indexOf(testCategoryTransaction);
+        assertTrue(rowIndex >= 0);
+        scrollToRow(table, rowIndex);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertEquals("Test transaction purpose",
+                transactionCell(table, purposeColumn, testCategoryTransaction).getText());
+
+        showTransactionDetail(testCategoryTransaction);
+        assertEquals(testCategoryTransaction.getPurpose(), detailText("#purposeValue"));
     }
 
     @Test
@@ -1426,7 +1444,7 @@ class TransactionsControllerTest extends AbstractUITest {
         assertEquals(LocalDate.now().format(dateFormatter), detailText("#bookingDateValue"));
         assertEquals(LocalDate.now().plusDays(1).format(dateFormatter), detailText("#valueDateValue"));
         assertEquals("Cell popup test", detailText("#originalPayeeValue"));
-        assertEquals("Test transaction purpose", detailText("#purposeValue"));
+        assertEquals(testCategoryTransaction.getPurpose(), detailText("#purposeValue"));
         assertEquals(String.format(I18n.getCurrentLocale(), "%,.2f EUR", new BigDecimal("123.45")),
                 detailText("#amountValue"));
         assertEquals(String.format(I18n.getCurrentLocale(), "%,.2f EUR", new BigDecimal("678.90")),

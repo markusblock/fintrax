@@ -119,6 +119,30 @@ class ClassificationsControllerTest extends AbstractUITest {
     }
 
     @Test
+    void classificationTransactionTableShowsDisplayPurpose() throws Exception {
+        Category category = categoryService().createCategory("Display purpose " + System.nanoTime(), null, null);
+        Transaction transaction = applicationContext.getBean(TransactionService.class)
+                .createTransaction(Transaction.builder().categoryId(category.getId())
+                        .originalPayee("Display purpose payee")
+                        .purpose("EREF+classification-reference SVWZ+Invoice 77\nRepair parts")
+                        .amount(BigDecimal.ONE).bookingDate(LocalDate.now()).build());
+        reloadClassificationsView();
+
+        TreeView<String> tree = lookup("#classificationTree").query();
+        interact(() -> tree.getSelectionModel().select(categoryTreeItem(tree, category.getName())));
+        TableView<Transaction> table = lookup("#classificationTransactionsTable").query();
+        TableColumn<?, ?> purposeColumn = table.getColumns().stream()
+                .filter(column -> I18n.get("col.purpose").equals(column.getText()))
+                .findFirst().orElseThrow();
+        int rowIndex = table.getItems().indexOf(transaction);
+        assertTrue(rowIndex >= 0);
+        interact(() -> table.scrollTo(rowIndex));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertEquals("Invoice 77 Repair parts", cellForTransaction(table, purposeColumn, transaction).getText());
+    }
+
+    @Test
     void classificationTreeNaturallySortsCategoriesLabelsAndSubcategories() throws Exception {
         String suffix = Long.toString(System.nanoTime());
         Category category2 = categoryService().createCategory("Natural root 2 " + suffix, null, null);

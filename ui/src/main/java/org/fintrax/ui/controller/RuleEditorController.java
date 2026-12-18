@@ -130,8 +130,8 @@ public class RuleEditorController {
         if (payee != null && !payee.isBlank()) {
             conditions.add(condition(MatchField.PAYEE_NAME, payee));
         }
-        if (transaction.getPurpose() != null && !transaction.getPurpose().isBlank()) {
-            conditions.add(condition(MatchField.PURPOSE, transaction.getPurpose()));
+        if (transaction.displayPurpose() != null && !transaction.displayPurpose().isBlank()) {
+            conditions.add(condition(MatchField.PURPOSE, transaction.displayPurpose()));
         }
 
         List<RuleAction> actions = new ArrayList<>();

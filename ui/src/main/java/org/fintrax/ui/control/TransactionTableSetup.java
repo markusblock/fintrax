@@ -74,7 +74,7 @@ public final class TransactionTableSetup {
                     accountService.getAccount(accountId).orElse(null)));
         });
         purposeColumn().setCellValueFactory(cell ->
-                new SimpleStringProperty(SingleLineText.normalize(cell.getValue().getPurpose())));
+                new SimpleStringProperty(SingleLineText.normalize(cell.getValue().displayPurpose())));
         setupAmountColumn(amountColumn());
         categoryColumn().setCellValueFactory(cell -> {
             Long categoryId = cell.getValue().getCategoryId();
