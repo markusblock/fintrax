@@ -140,7 +140,8 @@ public final class TableCellTooltips {
 
     private static void clearHiddenTooltip(TableCell<?, ?> cell, Tooltip tooltip) {
         tooltip.showingProperty().addListener((observable, wasShowing, isShowing) -> {
-            if (wasShowing && !isShowing && cell.getTooltip() == tooltip) {
+            boolean becameHidden = Boolean.TRUE.equals(wasShowing) && !Boolean.TRUE.equals(isShowing);
+            if (becameHidden && cell.getTooltip() == tooltip) {
                 cell.getProperties().remove(DWELL_KEY);
                 cell.setTooltip(null);
             }

@@ -146,12 +146,7 @@ public final class HoverTooltips {
             if (!tooltip.isShowing()) {
                 SHOWING.remove(tooltip);
                 ANCHORS.remove(tooltip);
-                continue;
-            }
-            Point2D anchor = ANCHORS.get(tooltip);
-            if (anchor == null
-                    || Math.abs(pointer.getX() - anchor.getX()) >= MOVE_THRESHOLD_PX
-                    || Math.abs(pointer.getY() - anchor.getY()) >= MOVE_THRESHOLD_PX) {
+            } else if (movedFromAnchor(tooltip, pointer)) {
                 shouldCloseAll = true;
                 break;
             }
@@ -162,5 +157,12 @@ public final class HoverTooltips {
                 tooltip.hide();
             }
         }
+    }
+
+    private static boolean movedFromAnchor(Tooltip tooltip, Point2D pointer) {
+        Point2D anchor = ANCHORS.get(tooltip);
+        return anchor == null
+                || Math.abs(pointer.getX() - anchor.getX()) >= MOVE_THRESHOLD_PX
+                || Math.abs(pointer.getY() - anchor.getY()) >= MOVE_THRESHOLD_PX;
     }
 }
