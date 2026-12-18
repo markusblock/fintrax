@@ -28,6 +28,7 @@ import org.fintrax.service.SyncResult;
 import org.fintrax.service.SyncService;
 import org.fintrax.ui.FintraxUI;
 import org.fintrax.ui.ViewLoader;
+import org.fintrax.ui.control.HoverTooltips;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
@@ -187,7 +188,7 @@ public class BankAccountsController {
         syncButton.setGraphic(icon("fth-refresh-cw", 14));
         String syncButtonLabel = I18n.get(account.isSyncExcluded() ? "button.syncExcluded" : SYNC_BUTTON_LABEL_KEY);
         syncButton.setDisable(account.isSyncExcluded());
-        syncButton.setTooltip(new Tooltip(syncButtonLabel));
+        syncButton.setTooltip(HoverTooltips.create(syncButtonLabel));
         syncButton.setAccessibleText(syncButtonLabel);
         syncButton.setOnAction(e -> onSyncAccount(account.getId()));
 
@@ -195,14 +196,14 @@ public class BankAccountsController {
         editButton.getStyleClass().addAll("button-outlined", ACCOUNT_ACTION_BUTTON_STYLE_CLASS);
         editButton.setId("editAccountButton-" + account.getId());
         editButton.setGraphic(icon("fth-edit-2", 14));
-        editButton.setTooltip(new Tooltip(I18n.get("button.edit")));
+        editButton.setTooltip(HoverTooltips.create(I18n.get("button.edit")));
         editButton.setAccessibleText(I18n.get("button.edit"));
         editButton.setOnAction(e -> onEditAccount(account));
 
         Button deleteButton = new Button();
         deleteButton.getStyleClass().addAll("delete-button", ACCOUNT_ACTION_BUTTON_STYLE_CLASS);
         deleteButton.setGraphic(icon("fth-trash-2", 14));
-        deleteButton.setTooltip(new Tooltip(I18n.get("button.delete")));
+        deleteButton.setTooltip(HoverTooltips.create(I18n.get("button.delete")));
         deleteButton.setAccessibleText(I18n.get("button.delete"));
         deleteButton.setOnAction(e -> onDeleteAccount(account));
 

@@ -3,13 +3,13 @@ package org.fintrax.ui.controller;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.config.I18n;
 import org.fintrax.ui.ViewLoader;
+import org.fintrax.ui.control.HoverTooltips;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
@@ -81,7 +81,7 @@ public class MainController {
     private void setNavigationLabel(Button button, String label) {
         button.setAccessibleText(label);
         button.setText(sidebarExpanded ? label : "");
-        button.setTooltip(sidebarExpanded ? null : new Tooltip(label));
+        button.setTooltip(sidebarExpanded ? null : HoverTooltips.create(label));
     }
 
     @FXML
