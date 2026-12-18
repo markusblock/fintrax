@@ -26,7 +26,8 @@ import java.util.List;
  */
 public final class TableCellTooltips {
     private static final Text TEXT_MEASURER = new Text();
-    private static final Duration DWELL_TIME = Duration.millis(400);
+    // Matches the standard JavaFX Tooltip default show delay.
+    private static final Duration DWELL_TIME = Duration.millis(1000);
     private static final String DWELL_KEY = "fintrax.tableCellTooltipDwell";
 
     private TableCellTooltips() {}
