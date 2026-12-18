@@ -3,6 +3,7 @@ package org.fintrax.ui;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import org.fintrax.config.I18n;
+import org.fintrax.ui.control.HoverTooltips;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 
@@ -34,6 +35,7 @@ public class ViewLoader {
         if (controller != null) {
             root.getProperties().put(controller.getClass().getName(), controller);
         }
+        HoverTooltips.attachAll(root);
         return root;
     }
 

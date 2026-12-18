@@ -13,7 +13,6 @@ import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.Separator;
 import javafx.scene.control.TextField;
-import javafx.scene.control.Tooltip;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
@@ -34,6 +33,7 @@ import org.fintrax.model.Transaction;
 import org.fintrax.service.CategoryService;
 import org.fintrax.service.LabelService;
 import org.fintrax.ui.control.CategoryHierarchy;
+import org.fintrax.ui.control.HoverTooltips;
 import org.fintrax.ui.control.SearchableDropdownPicker;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.springframework.context.annotation.Scope;
@@ -687,7 +687,7 @@ public class RuleEditorController {
         button.setGraphic(icon);
         button.getStyleClass().addAll("icon-button", "danger");
         button.setAccessibleText(I18n.get("button.delete"));
-        button.setTooltip(new Tooltip(I18n.get("button.delete")));
+        button.setTooltip(HoverTooltips.create(I18n.get("button.delete")));
         return button;
     }
 }

@@ -273,7 +273,9 @@ public final class SearchableDropdownPicker {
                         return;
                     }
                     setText(null);
-                    setTooltip(new Tooltip(displayText.apply(item)));
+                    Tooltip tooltip = HoverTooltips.create(displayText.apply(item));
+                    HoverTooltips.attach(this, tooltip);
+                    setTooltip(tooltip);
                     if (multiple) {
                         CheckBox checkBox = new CheckBox();
                         checkBox.setSelected(selected.contains(item));

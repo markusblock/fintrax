@@ -26,6 +26,7 @@ import org.fintrax.service.SettingsService;
 import org.fintrax.service.TransactionRulePreview;
 import org.fintrax.ui.FintraxUI;
 import org.fintrax.ui.WindowGeometry;
+import org.fintrax.ui.control.HoverTooltips;
 import org.fintrax.ui.control.SingleLineText;
 import org.fintrax.ui.control.TableCellTooltips;
 import org.fintrax.ui.control.TableColumnConfig;
@@ -106,7 +107,8 @@ final class RuleReviewDialog {
         CheckBox selectAllCheckbox = new CheckBox();
         selectAllCheckbox.setId("ruleReviewSelectAllCheckbox");
         selectAllCheckbox.setAllowIndeterminate(true);
-        Tooltip selectAllTooltip = new Tooltip(I18n.get("button.selectAll"));
+        Tooltip selectAllTooltip = HoverTooltips.create(I18n.get("button.selectAll"));
+        HoverTooltips.attach(selectAllCheckbox, selectAllTooltip);
         selectAllCheckbox.setTooltip(selectAllTooltip);
         selectAllCheckbox.setAccessibleText(selectAllTooltip.getText());
 

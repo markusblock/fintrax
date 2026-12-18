@@ -17,6 +17,7 @@ import org.fintrax.config.I18n;
 import org.fintrax.service.BackupService;
 import org.fintrax.service.SettingsService;
 import org.fintrax.store.FintraxProperties;
+import org.fintrax.ui.control.HoverTooltips;
 import org.fintrax.ui.controller.SessionViewState;
 import org.springframework.context.ApplicationContext;
 
@@ -162,6 +163,7 @@ public class FintraxUI extends Application {
             scene.getStylesheets().add(FINTRAX_STYLESHEET);
         }
         applyThemeClass(scene.getRoot());
+        HoverTooltips.install(scene);
     }
 
     public static void configureDialog(Dialog<?> dialog) {
@@ -173,6 +175,9 @@ public class FintraxUI extends Application {
             dialogPane.getStylesheets().add(FINTRAX_STYLESHEET);
         }
         applyThemeClass(dialogPane);
+        HoverTooltips.install(dialogPane.getScene());
+        dialogPane.sceneProperty().addListener((observable, oldScene, newScene) ->
+                HoverTooltips.install(newScene));
     }
 
     private static void applyThemeClass(Parent root) {

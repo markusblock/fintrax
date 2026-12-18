@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,6 +68,68 @@ class TableCellTooltipsTest extends AbstractUITest {
         assertEquals(LONG_DESCRIPTION, longTextCell.getTooltip().getText());
 
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> longTextCell.getTooltip().isShowing());
+    }
+
+    @Test
+    void movingPointerFivePixelsClosesTableCellTooltip() throws TimeoutException {
+        TableView<ActivityLog> table = lookup("#logTable").query();
+        interact(() -> table.getItems().setAll(
+                ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
+                        .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        TableCell<?, ?> longTextCell = cellWithItem(table, LONG_DESCRIPTION);
+        javafx.scene.Node descriptionText = longTextCell.lookup(".text");
+        assertNotNull(descriptionText);
+        Point2D start = descriptionText.localToScreen(
+                descriptionText.getBoundsInLocal().getWidth() / 2,
+                descriptionText.getBoundsInLocal().getHeight() / 2);
+        assertNotNull(start);
+        fireMouseMoved(descriptionText, start.getX(), start.getY());
+        fireMouseEnteredTarget(descriptionText);
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> longTextCell.getTooltip() != null);
+        var tooltip = longTextCell.getTooltip();
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, tooltip::isShowing);
+
+        fireMouseMoved(descriptionText, start.getX() + 4, start.getY());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertTrue(tooltip.isShowing(), "movement below threshold should keep tooltip open");
+
+        fireMouseMoved(descriptionText, start.getX() + 5, start.getY());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertFalse(tooltip.isShowing(), "5px horizontal movement should close tooltip");
+        assertNull(longTextCell.getTooltip());
+    }
+
+    @Test
+    void movingPointerFivePixelsVerticallyClosesTableCellTooltip() throws TimeoutException {
+        TableView<ActivityLog> table = lookup("#logTable").query();
+        interact(() -> table.getItems().setAll(
+                ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
+                        .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        TableCell<?, ?> longTextCell = cellWithItem(table, LONG_DESCRIPTION);
+        javafx.scene.Node descriptionText = longTextCell.lookup(".text");
+        assertNotNull(descriptionText);
+        Point2D start = descriptionText.localToScreen(
+                descriptionText.getBoundsInLocal().getWidth() / 2,
+                descriptionText.getBoundsInLocal().getHeight() / 2);
+        assertNotNull(start);
+        fireMouseMoved(descriptionText, start.getX(), start.getY());
+        fireMouseEnteredTarget(descriptionText);
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> longTextCell.getTooltip() != null);
+        var tooltip = longTextCell.getTooltip();
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, tooltip::isShowing);
+
+        fireMouseMoved(descriptionText, start.getX(), start.getY() + 4);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertTrue(tooltip.isShowing(), "movement below threshold should keep tooltip open");
+
+        fireMouseMoved(descriptionText, start.getX(), start.getY() + 5);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertFalse(tooltip.isShowing(), "5px vertical movement should close tooltip");
+        assertNull(longTextCell.getTooltip());
     }
 
     @Test
@@ -166,6 +229,18 @@ class TableCellTooltipsTest extends AbstractUITest {
                 false, false, false, true, false, true,
                 new PickResult(target, localX, localY));
         interact(() -> Event.fireEvent(target, entered));
+    }
+
+    private void fireMouseMoved(javafx.scene.Node target, double screenX, double screenY) {
+        Point2D local = target.screenToLocal(screenX, screenY);
+        double localX = local == null ? 0 : local.getX();
+        double localY = local == null ? 0 : local.getY();
+        MouseEvent moved = new MouseEvent(MouseEvent.MOUSE_MOVED,
+                localX, localY, screenX, screenY, MouseButton.NONE, 0,
+                false, false, false, false,
+                false, false, false, true, false, true,
+                new PickResult(target, localX, localY));
+        interact(() -> Event.fireEvent(target, moved));
     }
 
     private TableCell<?, ?> cellWithItem(TableView<?> table, Object item) {

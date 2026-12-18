@@ -33,6 +33,7 @@ public final class TableCellTooltips {
 
     /** Wraps the cell factory of every current column of the table. */
     public static <S> void install(TableView<S> table) {
+        HoverTooltips.attach(table, null);
         for (TableColumn<S, ?> column : List.copyOf(table.getColumns())) {
             installOn(column);
         }
@@ -125,14 +126,25 @@ public final class TableCellTooltips {
         }
         Tooltip tooltip = cell.getTooltip();
         if (tooltip == null) {
-            tooltip = new Tooltip(text);
+            tooltip = HoverTooltips.create(text);
             // Let a click that dismisses the visible tooltip still reach the cell.
             tooltip.setConsumeAutoHidingEvents(false);
+            clearHiddenTooltip(cell, tooltip);
+            HoverTooltips.attach(cell, tooltip);
             cell.setTooltip(tooltip);
         } else {
             tooltip.setText(text);
         }
         show(cell);
+    }
+
+    private static void clearHiddenTooltip(TableCell<?, ?> cell, Tooltip tooltip) {
+        tooltip.showingProperty().addListener((observable, wasShowing, isShowing) -> {
+            if (wasShowing && !isShowing && cell.getTooltip() == tooltip) {
+                cell.getProperties().remove(DWELL_KEY);
+                cell.setTooltip(null);
+            }
+        });
     }
 
     private static void show(TableCell<?, ?> cell) {
