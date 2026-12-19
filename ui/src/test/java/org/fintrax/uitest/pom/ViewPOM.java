@@ -1,0 +1,61 @@
+package org.fintrax.uitest.pom;
+
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TreeView;
+import javafx.scene.control.TextField;
+
+/**
+ * Subclass of {@link AbstractPOM} that adds scoped element lookup against a loaded
+ * JavaFX root. Every **screen POM** extends this class (not {@code AbstractPOM} directly),
+ * giving each screen its own fx:id-scoped method namespace without polluting control
+ * POM classes like {@code TreeViewPOM}.
+ */
+public abstract class ViewPOM extends AbstractPOM {
+
+    private final Parent scopeRoot;
+
+    protected ViewPOM(Parent scopeRoot) {
+        super();
+        this.scopeRoot = scopeRoot;
+    }
+
+    // ── Scoped lookup ───────────────────────────────────────────────────────
+
+    /** Looks up a node by its {@code fx:id} within the scoped root. Fails fast if missing. */
+    protected Node lookup(String fxId) {
+        Node node = scopeRoot.lookup("#" + fxId);
+        if (node == null) throw new ElementNotFoundException("No node with fx:id='#" + fxId + "' in scope");
+        return node;
+    }
+
+    /** Tries to look up a node by its {@code fx:id}. Returns empty when absent. */
+    protected java.util.Optional<Node> tryLookup(String fxId) {
+        return java.util.Optional.ofNullable(scopeRoot.lookup("#" + fxId));
+    }
+
+    /** Convenience overloads for common control types returned from scoped lookup. */
+    protected Button          button(String fxId)      { return cast(lookup(fxId), "Button", Button.class); }
+    protected TextField       textField(String fxId)   { return cast(lookup(fxId), "TextField", TextField.class); }
+    protected ComboBox<?>     comboBox(String fxId)    { return cast(lookup(fxId), "ComboBox", ComboBox.class); }
+    protected DatePicker      datePicker(String fxId)  { return cast(lookup(fxId), "DatePicker", DatePicker.class); }
+    protected Label           label(String fxId)       { return cast(lookup(fxId), "Label", Label.class); }
+    protected TableView<?>    tableView(String fxId)   { return cast(lookup(fxId), "TableView", TableView.class); }
+    protected TreeView<?>     treeView(String fxId)    { return cast(lookup(fxId), "TreeView", TreeView.class); }
+    protected ListView<?>     listView(String fxId)    { return cast(lookup(fxId), "ListView", ListView.class); }
+    protected MenuButton      menuButton(String fxId)  { return cast(lookup(fxId), "MenuButton", MenuButton.class); }
+
+    @SuppressWarnings("unchecked")
+    private <T> T cast(Node node, String expectedType, Class<T> clazz) {
+        if (!clazz.isInstance(node))
+            throw new IllegalArgumentException("'" + expectedType + "' lookup returned " + node.getClass().getSimpleName());
+        return (T) node;
+    }
+}
