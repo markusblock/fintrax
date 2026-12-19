@@ -27,6 +27,11 @@ public abstract class ViewPOM extends AbstractPOM {
         this.scopeRoot = scopeRoot;
     }
 
+    /** Returns the JavaFX root node that scopes element lookups for this POM. */
+    protected Parent scope() {
+        return scopeRoot;
+    }
+
     // ── Scoped lookup ───────────────────────────────────────────────────────
 
     /** Looks up a node by its {@code fx:id} within the scoped root. Fails fast if missing. */
@@ -39,6 +44,11 @@ public abstract class ViewPOM extends AbstractPOM {
     /** Tries to look up a node by its {@code fx:id}. Returns empty when absent. */
     protected java.util.Optional<Node> tryLookup(String fxId) {
         return java.util.Optional.ofNullable(scopeRoot.lookup("#" + fxId));
+    }
+
+    /** Looks up a node by its {@code fx:id} and casts it to the expected type. */
+    protected <T extends Node> T typed(String fxId, Class<T> type) {
+        return cast(lookup(fxId), type.getSimpleName(), type);
     }
 
     /** Convenience overloads for common control types returned from scoped lookup. */
