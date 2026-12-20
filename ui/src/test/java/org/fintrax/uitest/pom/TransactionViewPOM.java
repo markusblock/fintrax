@@ -16,7 +16,7 @@ public class TransactionViewPOM extends ViewPOM {
     // ── Composed controls ───────────────────────────────────────────────────
 
     /** The transaction filter panel: search field, date/amount filters, account/category/label pickers. */
-    public SearchPanelPOM search() {
-        return new SearchPanelPOM(scope());
+    public FilterPanelPOM search() {
+        return new FilterPanelPOM(scope());
     }
 }

@@ -1,0 +1,258 @@
+package org.fintrax.uitest.pom;
+
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Set;
+
+/**
+ * Typed region POM for the {@code TransactionFilterPanel}. Composes the
+ * {@link SearchFieldPOM} and {@link DropdownPickerPOM} controls and exposes
+ * filter actions and state reads scoped to the loaded view root.
+ */
+public class FilterPanelPOM extends ViewPOM {
+
+    private final SearchFieldPOM searchField;
+    private final DropdownPickerPOM picker;
+
+    public FilterPanelPOM(Parent scopeRoot) {
+        super(scopeRoot);
+        this.searchField = SearchFieldPOM.resolve(scopeRoot, "#searchField");
+        this.picker = new DropdownPickerPOM(scopeRoot);
+    }
+
+    // ── Search ──────────────────────────────────────────────────────────────
+
+    /** Returns the embedded search field POM. */
+    public SearchFieldPOM search() {
+        return searchField;
+    }
+
+    /** Returns the dropdown picker popup POM used by category/label filters. */
+    public DropdownPickerPOM picker() {
+        return picker;
+    }
+
+    // ── Expand / collapse ───────────────────────────────────────────────────
+
+    /** Expands the additional-filters section. */
+    public FilterPanelPOM expand() {
+        if (isCollapsed()) interact(() -> button("#toggleAdditionalFiltersButton").fire());
+        return this;
+    }
+
+    /** Collapses the additional-filters section. */
+    public FilterPanelPOM collapse() {
+        if (isExpanded()) interact(() -> button("#toggleAdditionalFiltersButton").fire());
+        return this;
+    }
+
+    /** Toggles the additional-filters section. */
+    public FilterPanelPOM toggleAdditionalFilters() {
+        interact(() -> button("#toggleAdditionalFiltersButton").fire());
+        return this;
+    }
+
+    /** Returns whether the additional filters are currently visible. */
+    public boolean isExpanded() {
+        return read(() -> {
+            Node gridPane = lookup("#additionalFilters");
+            return gridPane.isVisible() && gridPane.isManaged();
+        });
+    }
+
+    /** Returns whether the additional filters are currently hidden. */
+    public boolean isCollapsed() {
+        return !isExpanded();
+    }
+
+    /** Returns the collapsed filter summary text. */
+    public String collapsedSummaryText() {
+        return read(() -> typed("#collapsedFilterSummary", TextField.class).getText());
+    }
+
+    /** Returns whether the collapsed filter summary row is visible. */
+    public boolean isCollapsedSummaryVisible() {
+        return read(() -> typed("#collapsedFilterSummary", TextField.class).isVisible());
+    }
+
+    // ── Date filters ────────────────────────────────────────────────────────
+
+    /** Sets the date preset via the combobox. Use preset names like "THIS_YEAR", "ALL_TIME". */
+    public FilterPanelPOM setDatePreset(String presetName) {
+        int index = read(() -> {
+            ComboBox<?> combo = typed("#datePresetFilter", ComboBox.class);
+            int i = 0;
+            for (Object item : combo.getItems()) {
+                if (item != null && item.toString().equals(presetName)) return i;
+                i++;
+            }
+            return -1;
+        });
+        if (index < 0) throw new IllegalArgumentException("Unknown date preset: " + presetName);
+        interact(() -> typed("#datePresetFilter", ComboBox.class).getSelectionModel().select(index));
+        return this;
+    }
+
+    /** Sets the from-date picker value. */
+    public FilterPanelPOM setFromDate(LocalDate date) {
+        interact(() -> {
+            DatePicker picker = typed("#fromDateFilter", DatePicker.class);
+            picker.setValue(date);
+            picker.getEditor().setText(formatDate(date));
+        });
+        return this;
+    }
+
+    /** Sets the to-date picker value. */
+    public FilterPanelPOM setToDate(LocalDate date) {
+        interact(() -> {
+            DatePicker picker = typed("#toDateFilter", DatePicker.class);
+            picker.setValue(date);
+            picker.getEditor().setText(formatDate(date));
+        });
+        return this;
+    }
+
+    /** Sets raw editor text on the from-date picker. */
+    public FilterPanelPOM setFromDateText(String text) {
+        interact(() -> typed("#fromDateFilter", DatePicker.class).getEditor().setText(text));
+        return this;
+    }
+
+    /** Sets raw editor text on the to-date picker. */
+    public FilterPanelPOM setToDateText(String text) {
+        interact(() -> typed("#toDateFilter", DatePicker.class).getEditor().setText(text));
+        return this;
+    }
+
+    /** Returns whether the from-date editor has the invalid-date style. */
+    public boolean isFromDateInvalid() {
+        return read(() -> typed("#fromDateFilter", DatePicker.class)
+                .getEditor().getStyleClass().contains("invalid-date"));
+    }
+
+    /** Returns whether the to-date editor has the invalid-date style. */
+    public boolean isToDateInvalid() {
+        return read(() -> typed("#toDateFilter", DatePicker.class)
+                .getEditor().getStyleClass().contains("invalid-date"));
+    }
+
+    // ── Amount range ────────────────────────────────────────────────────────
+
+    /** Sets the minimum amount text field. Pass {@code null} to clear. */
+    public FilterPanelPOM setMinAmount(BigDecimal amount) {
+        interact(() -> typed("#minAmountField", TextField.class)
+                .setText(amount != null ? amount.toPlainString() : ""));
+        return this;
+    }
+
+    /** Clears the minimum amount field. */
+    public FilterPanelPOM clearMinAmount() {
+        interact(() -> typed("#minAmountField", TextField.class).clear());
+        return this;
+    }
+
+    /** Sets the maximum amount text field. Pass {@code null} to clear. */
+    public FilterPanelPOM setMaxAmount(BigDecimal amount) {
+        interact(() -> typed("#maxAmountField", TextField.class)
+                .setText(amount != null ? amount.toPlainString() : ""));
+        return this;
+    }
+
+    /** Clears the maximum amount field. */
+    public FilterPanelPOM clearMaxAmount() {
+        interact(() -> typed("#maxAmountField", TextField.class).clear());
+        return this;
+    }
+
+    // ── Account filter ──────────────────────────────────────────────────────
+
+    /** Selects an account by its display text (includes masked IBAN). */
+    public FilterPanelPOM selectAccount(String accountText) {
+        int index = read(() -> {
+            ComboBox<?> combo = typed("#accountFilter", ComboBox.class);
+            int i = 0;
+            for (Object item : combo.getItems()) {
+                if (item != null && item.toString().contains(accountText)) return i;
+                i++;
+            }
+            return -1;
+        });
+        if (index < 0) throw new ElementNotFoundException("Account not found: " + accountText);
+        interact(() -> typed("#accountFilter", ComboBox.class).getSelectionModel().select(index));
+        return this;
+    }
+
+    // ── Category filter ─────────────────────────────────────────────────────
+
+    /** Returns the current category filter button text. */
+    public String categoryFilterText() {
+        return read(() -> button("#categoryFilter").getText());
+    }
+
+    /** Opens the category picker dropdown. */
+    public FilterPanelPOM openCategoryPicker() {
+        interact(() -> button("#categoryFilter").fire());
+        picker.waitUntilOpen();
+        return this;
+    }
+
+    /** Opens the category picker, searches for a category name, and selects it with Enter. */
+    public FilterPanelPOM selectCategory(String categoryName) {
+        openCategoryPicker();
+        picker.setSearchText(categoryName);
+        picker.waitForOptions();
+        picker.pressKeyOnSearch(KeyCode.ENTER);
+        return this;
+    }
+
+    // ── Label filter ────────────────────────────────────────────────────────
+
+    /** Returns the current label filter button accessible text. */
+    public String labelFilterAccessibleText() {
+        return read(() -> button("#labelFilterButton").getAccessibleText());
+    }
+
+    /** Opens the label picker dropdown. */
+    public FilterPanelPOM openLabelPicker() {
+        interact(() -> button("#labelFilterButton").fire());
+        picker.waitUntilOpen();
+        picker.waitForOptions();
+        return this;
+    }
+
+    /** Opens the label picker, checks each listed label, and saves the selection. */
+    public FilterPanelPOM selectLabels(Set<String> labelNames) {
+        openLabelPicker();
+        for (String labelName : labelNames) {
+            picker.setOptionChecked(labelName, true);
+        }
+        picker.save();
+        return this;
+    }
+
+    // ── Clear all filters ───────────────────────────────────────────────────
+
+    /** Clicks the reset/clear icon button to reset all filter fields. */
+    public FilterPanelPOM clearAll() {
+        interact(() -> button("#clearFiltersButton").fire());
+        return this;
+    }
+
+    // ── Internal helpers ────────────────────────────────────────────────────
+
+    private static String formatDate(LocalDate date) {
+        if (date == null) return "";
+        DateTimeFormatter formatter = DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.SHORT);
+        return date.format(formatter.withLocale(java.util.Locale.getDefault()));
+    }
+}

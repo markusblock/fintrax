@@ -21,15 +21,18 @@ public class SearchFieldPOM extends AbstractPOM {
 
     /** Resolves a search field and its associated clear button from a scoped root. */
     static SearchFieldPOM resolve(Parent scopeRoot, String fxId) {
-        Node node = scopeRoot.lookup(fxId);
-        if (node == null) throw new ElementNotFoundException("No node with fx:id='" + fxId + "' in scope");
-        if (!(node instanceof TextField))
-            throw new IllegalStateException(fxId + " resolved as " + node.getClass().getSimpleName());
+        return readOnFx(() -> {
+            Node node = scopeRoot.lookup(fxId);
+            if (node == null) throw new ElementNotFoundException("No node with fx:id='" + fxId + "' in scope");
+            if (!(node instanceof TextField))
+                throw new IllegalStateException(fxId + " resolved as " + node.getClass().getSimpleName());
 
-        TextField textField = (TextField) node;
-        String clearFxId = clearButtonForSearchField(fxId);
-        Button clearButton = clearFxId != null ? (Button) scopeRoot.lookup(clearFxId) : null;
-        return new SearchFieldPOM(textField, clearButton);
+            TextField textField = (TextField) node;
+            String clearFxId = clearButtonForSearchField(fxId);
+            Node clearNode = clearFxId != null ? scopeRoot.lookup(clearFxId) : null;
+            Button clearButton = clearNode instanceof Button button ? button : null;
+            return new SearchFieldPOM(textField, clearButton);
+        });
     }
 
     private static String clearButtonForSearchField(String searchFxId) {
@@ -42,34 +45,37 @@ public class SearchFieldPOM extends AbstractPOM {
 
     /** Returns whether this field has an associated clear button visible. */
     public boolean hasClearButton() {
-        return clearButton != null && clearButton.isVisible();
+        return read(() -> clearButton != null && clearButton.isVisible());
     }
 
     // ── Text operations ─────────────────────────────────────────────────────
 
     /** Sets the text in the search field. */
-    public void setText(String text) {
+    public SearchFieldPOM setText(String text) {
         interact(() -> delegate.setText(text));
+        return this;
     }
 
     /** Returns the current text in the search field. */
     public String getText() {
-        return delegate.getText();
+        return read(delegate::getText);
     }
 
     // ── Clear operation ─────────────────────────────────────────────────────
 
     /** Clears the field by clicking its clear button if present, otherwise delegates directly. */
-    public void clear() {
+    public SearchFieldPOM clear() {
         if (clearButton != null) {
             interact(clearButton::fire);
         } else {
             interact(delegate::clear);
         }
+        return this;
     }
 
     /** Clears without interacting with the clear button — useful when no clear button exists. */
-    public void clearDirect() {
+    public SearchFieldPOM clearDirect() {
         interact(delegate::clear);
+        return this;
     }
 }

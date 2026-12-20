@@ -1,0 +1,503 @@
+package org.fintrax.uitest.pom;
+
+import javafx.event.Event;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SelectionMode;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
+import javafx.scene.control.TableView;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.PickResult;
+import javafx.scene.layout.HBox;
+import org.fintrax.model.Transaction;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Typed region POM for the shared transaction table and workspace summary.
+ * Scoped to the workspace table via its configured id.
+ */
+public class TransactionTablePOM extends ViewPOM {
+
+    private final String tableId;
+
+    public TransactionTablePOM(Parent scopeRoot) {
+        this(scopeRoot, "classificationTransactionsTable");
+    }
+
+    public TransactionTablePOM(Parent scopeRoot, String tableId) {
+        super(scopeRoot);
+        this.tableId = tableId;
+    }
+
+    /** Returns the dropdown picker popup POM used by cell assignment controls. */
+    public DropdownPickerPOM picker() {
+        return new DropdownPickerPOM(scope());
+    }
+
+    // ── Rows and selection ──────────────────────────────────────────────────
+
+    /** Returns a snapshot of the displayed transactions. */
+    public List<Transaction> items() {
+        return read(() -> List.copyOf(table().getItems()));
+    }
+
+    /** Returns the number of displayed transactions. */
+    public int rowCount() {
+        return read(() -> table().getItems().size());
+    }
+
+    /** Returns transaction ids in display order. */
+    public List<Long> transactionIds() {
+        return items().stream().map(Transaction::getId).toList();
+    }
+
+    /** Returns the transaction at the given display index. */
+    public Transaction itemAt(int index) {
+        return read(() -> table().getItems().get(index));
+    }
+
+    /** Returns the display index of a transaction, or -1 when absent. */
+    public int indexOf(Transaction transaction) {
+        return read(() -> table().getItems().indexOf(transaction));
+    }
+
+    /** Returns the table selection mode. */
+    public SelectionMode selectionMode() {
+        return read(() -> table().getSelectionModel().getSelectionMode());
+    }
+
+    /** Selects a row index. */
+    public TransactionTablePOM selectRow(int index) {
+        interact(() -> table().getSelectionModel().select(index));
+        return this;
+    }
+
+    /** Selects multiple row indices. */
+    public TransactionTablePOM selectRows(int... indices) {
+        interact(() -> {
+            for (int index : indices) table().getSelectionModel().select(index);
+        });
+        return this;
+    }
+
+    /** Clears the table selection. */
+    public TransactionTablePOM clearSelection() {
+        interact(() -> table().getSelectionModel().clearSelection());
+        return this;
+    }
+
+    /** Returns selected row indices. */
+    public List<Integer> selectedRowIndices() {
+        return read(() -> List.copyOf(table().getSelectionModel().getSelectedIndices()));
+    }
+
+    /** Returns selected transactions. */
+    public List<Transaction> selectedItems() {
+        return read(() -> List.copyOf(table().getSelectionModel().getSelectedItems()));
+    }
+
+    /** Returns selected transaction ids. */
+    public List<Long> selectedTransactionIds() {
+        return selectedItems().stream().map(Transaction::getId).toList();
+    }
+
+    // ── Scrolling and rows ──────────────────────────────────────────────────
+
+    /** Scrolls a row index into the viewport. */
+    public TransactionTablePOM scrollToRow(int index) {
+        interact(() -> table().scrollTo(index));
+        return this;
+    }
+
+    /** Scrolls a transaction into the viewport. */
+    public TransactionTablePOM scrollToItem(Transaction transaction) {
+        int index = indexOf(transaction);
+        if (index < 0) throw new ElementNotFoundException("Transaction not displayed: " + transaction.getId());
+        return scrollToRow(index);
+    }
+
+    /** Returns the rendered table row for an index, waiting for it to appear. */
+    @SuppressWarnings("unchecked")
+    public TableRow<Transaction> rowFor(int rowIndex) {
+        waitFor(() -> findRow(rowIndex) != null);
+        return read(() -> findRow(rowIndex));
+    }
+
+    @SuppressWarnings("unchecked")
+    private TableRow<Transaction> findRow(int rowIndex) {
+        return table().lookupAll(".table-row-cell").stream()
+                .filter(node -> node instanceof TableRow<?>)
+                .map(node -> (TableRow<Transaction>) node)
+                .filter(row -> row.getIndex() == rowIndex)
+                .findFirst()
+                .orElse(null);
+    }
+
+    // ── Columns and sorting ─────────────────────────────────────────────────
+
+    /** Returns the displayed column heading texts in order. */
+    public List<String> columnHeadings() {
+        return read(() -> table().getColumns().stream().map(TableColumn::getText).toList());
+    }
+
+    /** Returns the displayed column heading texts excluding the column-menu column. */
+    public List<String> dataColumnHeadings() {
+        return read(() -> table().getColumns().stream()
+                .filter(column -> !(column.getGraphic() instanceof MenuButton))
+                .map(TableColumn::getText)
+                .toList());
+    }
+
+    /** Returns whether a column exists with the given heading text. */
+    public boolean hasColumn(String title) {
+        return read(() -> findColumn(title) != null);
+    }
+
+    /** Returns whether a column is visible. */
+    public boolean isColumnVisible(String title) {
+        return read(() -> column(title).isVisible());
+    }
+
+    /** Returns a column's rendered width. */
+    public double columnWidth(String title) {
+        return read(() -> column(title).getWidth());
+    }
+
+    /** Returns the table's current width. */
+    public double tableWidth() {
+        return read(() -> table().getWidth());
+    }
+
+    /** Returns the sum of visible column widths. */
+    public double totalVisibleColumnWidth() {
+        return read(() -> table().getColumns().stream()
+                .filter(TableColumn::isVisible)
+                .mapToDouble(TableColumn::getWidth)
+                .sum());
+    }
+
+    /** Sorts the table by a single column in the given direction. */
+    public TransactionTablePOM sortByColumn(String title, TableColumn.SortType sortType) {
+        interact(() -> {
+            TableColumn<Transaction, ?> column = column(title);
+            column.setSortType(sortType);
+            table().getSortOrder().setAll(column);
+        });
+        return this;
+    }
+
+    /** Returns the heading texts in the current sort order. */
+    public List<String> sortOrderHeadings() {
+        return read(() -> table().getSortOrder().stream().map(TableColumn::getText).toList());
+    }
+
+    /** Returns the sort type of the first sorted column, or {@code null}. */
+    public TableColumn.SortType firstSortType() {
+        return read(() -> table().getSortOrder().isEmpty()
+                ? null : table().getSortOrder().getFirst().getSortType());
+    }
+
+    /** Moves a column to a new index. */
+    public TransactionTablePOM moveColumn(String title, int newIndex) {
+        interact(() -> {
+            TableColumn<Transaction, ?> column = column(title);
+            table().getColumns().remove(column);
+            table().getColumns().add(newIndex, column);
+        });
+        return this;
+    }
+
+    // ── Column visibility menu ──────────────────────────────────────────────
+
+    /** Returns whether the column-menu button is the graphic of the last table column. */
+    public boolean isColumnMenuOnLastColumn() {
+        return read(() -> {
+            MenuButton menu = menuButton();
+            return !table().getColumns().isEmpty()
+                    && table().getColumns().getLast().getGraphic() == menu;
+        });
+    }
+
+    /** Returns the column-menu item texts. */
+    public List<String> columnMenuItems() {
+        return read(() -> menuButton().getItems().stream().map(MenuItem::getText).toList());
+    }
+
+    /** Returns whether the checkable column-menu item with the given text is selected. */
+    public boolean isColumnMenuItemSelected(String itemText) {
+        return read(() -> {
+            CheckMenuItem item = checkMenuItem(itemText);
+            if (item == null) throw new ElementNotFoundException("Column menu item not found: " + itemText);
+            return item.isSelected();
+        });
+    }
+
+    /** Sets a checkable column-menu item's selected state, triggering column visibility update. */
+    public TransactionTablePOM setColumnMenuItemSelected(String itemText, boolean selected) {
+        interact(() -> {
+            CheckMenuItem item = checkMenuItem(itemText);
+            if (item == null) throw new ElementNotFoundException("Column menu item not found: " + itemText);
+            item.setSelected(selected);
+        });
+        return this;
+    }
+
+    /** Fires a column-menu item by its text (e.g. the reset action). */
+    public TransactionTablePOM fireColumnMenuAction(String itemText) {
+        interact(() -> menuButton().getItems().stream()
+                .filter(item -> itemText.equals(item.getText()))
+                .findFirst()
+                .orElseThrow(() -> new ElementNotFoundException("Column menu item not found: " + itemText))
+                .fire());
+        return this;
+    }
+
+    // ── Cells and interactions ──────────────────────────────────────────────
+
+    /** Returns the rendered cell for a transaction and column heading, waiting for it to appear. */
+    public TableCell<?, ?> cellFor(Transaction transaction, String columnTitle) {
+        TableColumn<Transaction, ?> column = column(columnTitle);
+        scrollToItem(transaction);
+        waitFor(() -> findCellForTransaction(transaction, column) != null);
+        return read(() -> findCellForTransaction(transaction, column));
+    }
+
+    /** Returns the rendered cell for a row index and column heading, waiting for it to appear. */
+    public TableCell<?, ?> cellFor(int rowIndex, String columnTitle) {
+        TableColumn<Transaction, ?> column = column(columnTitle);
+        scrollToRow(rowIndex);
+        waitFor(() -> findCellAt(rowIndex, column) != null);
+        return read(() -> findCellAt(rowIndex, column));
+    }
+
+    /** Returns the rendered cell for a specific row index (any column). */
+    public TableCell<?, ?> cellForRow(int rowIndex) {
+        waitFor(() -> findRow(rowIndex) != null);
+        return read(() -> {
+            TableRow<Transaction> row = findRow(rowIndex);
+            if (row == null) throw new ElementNotFoundException("No table row: " + rowIndex);
+            return row.lookupAll(".table-cell").stream()
+                    .filter(TableCell.class::isInstance)
+                    .map(node -> (TableCell<?, ?>) node)
+                    .filter(cell -> !cell.isEmpty())
+                    .findFirst()
+                    .orElseThrow(() -> new ElementNotFoundException("No table cell in row: " + rowIndex));
+        });
+    }
+
+    /** Returns the text of a transaction's cell in the given column. */
+    public String cellText(Transaction transaction, String columnTitle) {
+        TableCell<?, ?> cell = cellFor(transaction, columnTitle);
+        return read(cell::getText);
+    }
+
+    /** Returns the alignment of a transaction's cell in the given column. */
+    public Pos cellAlignment(Transaction transaction, String columnTitle) {
+        TableCell<?, ?> cell = cellFor(transaction, columnTitle);
+        return read(cell::getAlignment);
+    }
+
+    /** Double-clicks a transaction's cell in the given column. */
+    public TransactionTablePOM doubleClickCell(Transaction transaction, String columnTitle) {
+        TableCell<?, ?> cell = cellFor(transaction, columnTitle);
+        interact(() -> Event.fireEvent(cell, new MouseEvent(MouseEvent.MOUSE_CLICKED,
+                1, 1, 1, 1, MouseButton.PRIMARY, 2,
+                false, false, false, false,
+                false, false, false, true, false, true,
+                new PickResult(cell, 1, 1))));
+        return this;
+    }
+
+    /** Right-clicks a row to select it and make its context menu available. */
+    public TransactionTablePOM rightClickRow(int rowIndex) {
+        TableCell<?, ?> cell = cellForRow(rowIndex);
+        interact(() -> {
+            sendMouse(cell, MouseEvent.MOUSE_PRESSED, MouseButton.SECONDARY, 1);
+            sendMouse(cell, MouseEvent.MOUSE_CLICKED, MouseButton.SECONDARY, 1);
+        });
+        return this;
+    }
+
+    /** Returns the row context menu. */
+    public ContextMenu rowContextMenu(int rowIndex) {
+        TableRow<Transaction> row = rowFor(rowIndex);
+        return read(row::getContextMenu);
+    }
+
+    /** Returns the row context menu item texts. */
+    public List<String> rowContextMenuItems(int rowIndex) {
+        ContextMenu menu = rowContextMenu(rowIndex);
+        return read(() -> menu.getItems().stream().map(MenuItem::getText).toList());
+    }
+
+    /** Fires a row context menu item by its text. */
+    public TransactionTablePOM fireRowContextMenuAction(int rowIndex, String itemText) {
+        ContextMenu menu = rowContextMenu(rowIndex);
+        interact(() -> menu.getItems().stream()
+                .filter(item -> itemText.equals(item.getText()))
+                .findFirst()
+                .orElseThrow(() -> new ElementNotFoundException("Row context menu item not found: " + itemText))
+                .fire());
+        return this;
+    }
+
+    // ── Assignment cells ────────────────────────────────────────────────────
+
+    /** Returns the category cell's displayed category name. */
+    public String categoryCellValue(Transaction transaction, String columnTitle) {
+        HBox control = assignmentControl(transaction, columnTitle);
+        return read(() -> {
+            Label value = (Label) control.getChildren().getFirst();
+            return value.getText();
+        });
+    }
+
+    /** Returns the arrow button text on a category/labels assignment cell. */
+    public String assignmentCellArrowText(Transaction transaction, String columnTitle) {
+        HBox control = assignmentControl(transaction, columnTitle);
+        return read(() -> ((Button) control.getChildren().get(1)).getText());
+    }
+
+    /** Fires the dropdown button on an assignment cell and waits for its picker popup. */
+    public TransactionTablePOM openAssignmentCellPicker(Transaction transaction, String columnTitle) {
+        HBox control = assignmentControl(transaction, columnTitle);
+        Button button = read(() -> (Button) control.getChildren().get(1));
+        interact(button::fire);
+        picker().waitUntilOpen();
+        return this;
+    }
+
+    /** Returns label chip names displayed in a labels assignment cell. */
+    public List<String> labelCellChipNames(Transaction transaction, String columnTitle) {
+        HBox control = assignmentControl(transaction, columnTitle);
+        return read(() -> {
+            Node first = control.getChildren().getFirst();
+            if (!(first instanceof HBox chips)) return List.of();
+            List<String> names = new ArrayList<>();
+            for (Node child : chips.getChildren()) {
+                if (child instanceof Label label && !"...".equals(label.getText())) names.add(label.getText());
+            }
+            return List.copyOf(names);
+        });
+    }
+
+    /** Returns label chips displayed in a labels assignment cell. */
+    public List<LabelChipPOM> labelCellChips(Transaction transaction, String columnTitle) {
+        HBox control = assignmentControl(transaction, columnTitle);
+        return read(() -> {
+            Node first = control.getChildren().getFirst();
+            if (!(first instanceof HBox chips)) return List.of();
+            List<LabelChipPOM> result = new ArrayList<>();
+            for (Node child : chips.getChildren()) {
+                if (child instanceof Label label && !"...".equals(label.getText())) {
+                    result.add(new LabelChipPOM(label));
+                }
+            }
+            return List.copyOf(result);
+        });
+    }
+
+    // ── Workspace summary ───────────────────────────────────────────────────
+
+    /** Returns the transaction count badge text. */
+    public String countText() {
+        return read(() -> typed("#transactionCountValue", Label.class).getText());
+    }
+
+    /** Returns the transaction total amount text. */
+    public String totalText() {
+        return read(() -> typed("#transactionTotalAmount", Label.class).getText());
+    }
+
+    // ── Internal helpers ────────────────────────────────────────────────────
+
+    @SuppressWarnings("unchecked")
+    private TableView<Transaction> table() {
+        return (TableView<Transaction>) typed("#" + tableId, TableView.class);
+    }
+
+    private MenuButton menuButton() {
+        return table().getColumns().stream()
+                .map(TableColumn::getGraphic)
+                .filter(MenuButton.class::isInstance)
+                .map(MenuButton.class::cast)
+                .findFirst()
+                .orElseThrow(() -> new ElementNotFoundException("Column menu button not found"));
+    }
+
+    private CheckMenuItem checkMenuItem(String itemText) {
+        return menuButton().getItems().stream()
+                .filter(CheckMenuItem.class::isInstance)
+                .map(CheckMenuItem.class::cast)
+                .filter(item -> itemText.equals(item.getText()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private TableColumn<Transaction, ?> column(String title) {
+        return table().getColumns().stream()
+                .filter(column -> title.equals(column.getText()))
+                .map(column -> (TableColumn<Transaction, ?>) column)
+                .findFirst()
+                .orElseThrow(() -> new ElementNotFoundException("Table column not found: " + title));
+    }
+
+    private TableColumn<Transaction, ?> findColumn(String title) {
+        return table().getColumns().stream()
+                .filter(column -> title.equals(column.getText()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private TableCell<?, ?> findCellForTransaction(Transaction transaction, TableColumn<Transaction, ?> column) {
+        return table().lookupAll(".table-cell").stream()
+                .filter(TableCell.class::isInstance)
+                .map(node -> (TableCell<?, ?>) node)
+                .filter(cell -> !cell.isEmpty() && cell.getTableColumn() == column
+                        && cell.getTableRow() != null
+                        && cell.getTableRow().getItem() instanceof Transaction row
+                        && transaction.getId().equals(row.getId()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private TableCell<?, ?> findCellAt(int rowIndex, TableColumn<Transaction, ?> column) {
+        return table().lookupAll(".table-cell").stream()
+                .filter(TableCell.class::isInstance)
+                .map(node -> (TableCell<?, ?>) node)
+                .filter(cell -> !cell.isEmpty() && cell.getTableColumn() == column
+                        && cell.getIndex() == rowIndex)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private HBox assignmentControl(Transaction transaction, String columnTitle) {
+        TableCell<?, ?> cell = cellFor(transaction, columnTitle);
+        return read(() -> {
+            if (cell.getGraphic() instanceof HBox control) return control;
+            throw new ElementNotFoundException("No assignment control in cell for column: " + columnTitle);
+        });
+    }
+
+    private static void sendMouse(Node target, javafx.event.EventType<MouseEvent> type,
+                                  MouseButton button, int clickCount) {
+        Event.fireEvent(target, new MouseEvent(type,
+                1, 1, 1, 1, button, clickCount,
+                false, false, false, false,
+                false, false, false, false, false, true,
+                new PickResult(target, 1, 1)));
+    }
+}

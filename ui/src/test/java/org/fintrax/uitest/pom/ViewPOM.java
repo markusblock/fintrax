@@ -14,9 +14,9 @@ import javafx.scene.control.TextField;
 
 /**
  * Subclass of {@link AbstractPOM} that adds scoped element lookup against a loaded
- * JavaFX root. Every **screen POM** extends this class (not {@code AbstractPOM} directly),
- * giving each screen its own fx:id-scoped method namespace without polluting control
- * POM classes like {@code TreeViewPOM}.
+ * JavaFX root. Screen and region POMs extend this class (not {@code AbstractPOM}
+ * directly), giving each its own fx:id-scoped method namespace without polluting
+ * control POM classes like {@code TreeViewPOM}.
  */
 public abstract class ViewPOM extends AbstractPOM {
 
@@ -36,14 +36,20 @@ public abstract class ViewPOM extends AbstractPOM {
 
     /** Looks up a node by its {@code fx:id} within the scoped root. Fails fast if missing. */
     protected Node lookup(String fxId) {
-        Node node = scopeRoot.lookup("#" + fxId);
-        if (node == null) throw new ElementNotFoundException("No node with fx:id='#" + fxId + "' in scope");
+        String selector = selector(fxId);
+        Node node = read(() -> scopeRoot.lookup(selector));
+        if (node == null) throw new ElementNotFoundException("No node with fx:id='" + selector + "' in scope");
         return node;
     }
 
     /** Tries to look up a node by its {@code fx:id}. Returns empty when absent. */
     protected java.util.Optional<Node> tryLookup(String fxId) {
-        return java.util.Optional.ofNullable(scopeRoot.lookup("#" + fxId));
+        String selector = selector(fxId);
+        return read(() -> java.util.Optional.ofNullable(scopeRoot.lookup(selector)));
+    }
+
+    private static String selector(String fxId) {
+        return fxId.startsWith("#") ? fxId : "#" + fxId;
     }
 
     /** Looks up a node by its {@code fx:id} and casts it to the expected type. */

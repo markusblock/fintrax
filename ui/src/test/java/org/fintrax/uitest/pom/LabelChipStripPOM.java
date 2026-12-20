@@ -20,46 +20,56 @@ public class LabelChipStripPOM extends AbstractPOM {
 
     /** Resolves a strip container from a scoped root by its fx:id. */
     static LabelChipStripPOM resolve(Parent scopeRoot, String fxId) {
-        Node node = scopeRoot.lookup(fxId);
-        if (node == null) throw new ElementNotFoundException("No node with fx:id='" + fxId + "' in scope");
-        if (!(node instanceof HBox))
-            throw new IllegalStateException(fxId + " resolved as " + node.getClass().getSimpleName());
-        return new LabelChipStripPOM((HBox) node);
+        return readOnFx(() -> {
+            Node node = scopeRoot.lookup(fxId);
+            if (node == null) throw new ElementNotFoundException("No node with fx:id='" + fxId + "' in scope");
+            if (!(node instanceof HBox))
+                throw new IllegalStateException(fxId + " resolved as " + node.getClass().getSimpleName());
+            return new LabelChipStripPOM((HBox) node);
+        });
     }
 
     /** Count of chip children (excludes overflow indicator). */
     public int getChipCount() {
-        long count = 0;
-        for (var child : delegate.getChildren()) {
-            if (child instanceof Label l && !"...".equals(l.getText())) count++;
-        }
-        return (int) count;
+        return read(() -> {
+            long count = 0;
+            for (var child : delegate.getChildren()) {
+                if (child instanceof Label l && !"...".equals(l.getText())) count++;
+            }
+            return (int) count;
+        });
     }
 
     /** Number of chips currently visible (not hidden by overflow). */
     public int getVisibleChipCount() {
-        long count = 0;
-        for (var child : delegate.getChildren()) {
-            if (child instanceof Label l && !"...".equals(l.getText()) && l.isVisible()) count++;
-        }
-        return (int) count;
+        return read(() -> {
+            long count = 0;
+            for (var child : delegate.getChildren()) {
+                if (child instanceof Label l && !"...".equals(l.getText()) && l.isVisible()) count++;
+            }
+            return (int) count;
+        });
     }
 
     /** Whether an ellipsis overflow indicator is currently shown. */
     public boolean isTruncated() {
-        for (var child : delegate.getChildren()) {
-            if (child instanceof Label l && "...".equals(l.getText()) && l.isVisible()) return true;
-        }
-        return false;
+        return read(() -> {
+            for (var child : delegate.getChildren()) {
+                if (child instanceof Label l && "...".equals(l.getText()) && l.isVisible()) return true;
+            }
+            return false;
+        });
     }
 
     /** Returns a LabelChipPOM for the first chip in this strip. */
     public LabelChipPOM firstChip() {
-        for (var child : delegate.getChildren()) {
-            if (child instanceof Label l && !"...".equals(l.getText()))
-                return new LabelChipPOM(l);
-        }
-        throw new ElementNotFoundException("No chips in strip");
+        return read(() -> {
+            for (var child : delegate.getChildren()) {
+                if (child instanceof Label l && !"...".equals(l.getText()))
+                    return new LabelChipPOM(l);
+            }
+            throw new ElementNotFoundException("No chips in strip");
+        });
     }
 
     /** Returns a LabelChipPOM for a specific chip by its display name. */

@@ -5,6 +5,7 @@ import javafx.application.Platform;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -23,7 +24,7 @@ public abstract class AbstractPOM {
 
     // ── JavaFX-thread access ────────────────────────────────────────────────
 
-    /** Executes on FX Application Thread, blocking until completion or timeout. */
+    /** Executes a write action on the FX Application Thread, blocking until completion or timeout. */
     protected void interact(Runnable action) {
         interact(action, defaultTimeout());
     }
@@ -34,10 +35,56 @@ public abstract class AbstractPOM {
             return;
         }
         CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
         Platform.runLater(() -> {
-            try { action.run(); } finally { latch.countDown(); }
+            try {
+                action.run();
+            } catch (Throwable t) {
+                failure.set(t);
+            } finally {
+                latch.countDown();
+            }
         });
         awaitLatch(latch, timeout);
+        rethrow(failure.get());
+    }
+
+    /**
+     * Reads a value from JavaFX state on the FX Application Thread, blocking until completion
+     * or timeout. Use for any read that touches live JavaFX nodes or properties.
+     */
+    protected <T> T read(Supplier<T> supplier) {
+        return read(supplier, defaultTimeout());
+    }
+
+    protected <T> T read(Supplier<T> supplier, Duration timeout) {
+        return readOnFx(supplier, timeout);
+    }
+
+    /** FX-thread read usable from static resolvers before a POM instance exists. */
+    static <T> T readOnFx(Supplier<T> supplier) {
+        return readOnFx(supplier, DEFAULT_WAIT_TIMEOUT);
+    }
+
+    static <T> T readOnFx(Supplier<T> supplier, Duration timeout) {
+        if (Platform.isFxApplicationThread()) {
+            return supplier.get();
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<T> value = new AtomicReference<>();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Platform.runLater(() -> {
+            try {
+                value.set(supplier.get());
+            } catch (Throwable t) {
+                failure.set(t);
+            } finally {
+                latch.countDown();
+            }
+        });
+        awaitLatchStatic(latch, timeout);
+        rethrow(failure.get());
+        return value.get();
     }
 
     // ── Bounded explicit waits ──────────────────────────────────────────────
@@ -56,7 +103,7 @@ public abstract class AbstractPOM {
         waitFor(() -> nodeStream.get().allMatch(n -> n.isVisible()), timeout);
     }
 
-    /** Waits until the predicate evaluates true, polling internally. Times out after {@code timeout}. */
+    /** Waits until the predicate evaluates true on the FX thread, polling within a bounded deadline. */
     protected void waitFor(BooleanSupplier predicate) {
         waitFor(predicate, defaultTimeout());
     }
@@ -71,7 +118,11 @@ public abstract class AbstractPOM {
     }
 
     private boolean getAsBooleanSafe(BooleanSupplier supplier) {
-        try { return supplier.getAsBoolean(); } catch (Exception ignored) { return false; }
+        try {
+            return Boolean.TRUE.equals(read(() -> supplier.getAsBoolean()));
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private void sleep(long millis) {
@@ -83,6 +134,10 @@ public abstract class AbstractPOM {
     }
 
     private void awaitLatch(CountDownLatch latch, Duration timeout) {
+        awaitLatchStatic(latch, timeout);
+    }
+
+    private static void awaitLatchStatic(CountDownLatch latch, Duration timeout) {
         try {
             if (!latch.await(timeout.toMillis(), TimeUnit.MILLISECONDS))
                 throw new TimeoutException("Interaction timed out after " + timeout);
@@ -92,7 +147,12 @@ public abstract class AbstractPOM {
         }
     }
 
-
+    private static void rethrow(Throwable failure) {
+        if (failure == null) return;
+        if (failure instanceof RuntimeException runtime) throw runtime;
+        if (failure instanceof Error error) throw error;
+        throw new RuntimeException(failure);
+    }
 
     // ── Custom exceptions ───────────────────────────────────────────────────
 
