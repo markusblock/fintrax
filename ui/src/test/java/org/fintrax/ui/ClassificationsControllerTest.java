@@ -44,8 +44,6 @@ import org.fintrax.service.LabelService;
 import org.fintrax.service.SettingsService;
 import org.fintrax.service.TransactionService;
 import org.fintrax.ui.control.LabelChipFactory;
-import org.fintrax.uitest.pom.ClassificationsViewPOM;
-import org.fintrax.uitest.pom.ViewReloader;
 import org.junit.jupiter.api.Test;
 import org.testfx.util.WaitForAsyncUtils;
 
@@ -64,14 +62,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClassificationsControllerTest extends AbstractUITest {
-    private ClassificationsViewPOM view;
-
     @Override
     public void start(Stage stage) throws Exception {
-        ViewLoader viewLoader = applicationContext.getBean(ViewLoader.class);
-        ViewReloader reloader = () -> viewLoader.load("classifications");
-        Parent root = reloader.load();
-        view = new ClassificationsViewPOM(root, reloader);
+        Parent root = applicationContext.getBean(ViewLoader.class).load("classifications");
         stage.setScene(createTestScene(root));
         stage.show();
         useAllTimeDatePreset(root);
@@ -98,28 +91,6 @@ class ClassificationsControllerTest extends AbstractUITest {
         TextField summary = lookup("#collapsedFilterSummary").query();
         assertTrue(summary.isVisible());
         assertEquals(I18n.get("filter.summary.item", I18n.get("filter.minAmount"), "25.00"), summary.getText());
-    }
-
-    @Test
-    void selectingCategoryShowsTransactionsFromItsSubtree() throws Exception {
-        Category category = categoryService().createCategory("Transactions " + System.nanoTime(), null, null);
-        Category childCategory = categoryService().createCategory("Child " + System.nanoTime(), category.getId(), null);
-        Category otherCategory = categoryService().createCategory("Other " + System.nanoTime(), null, null);
-
-        createTransaction(category.getId(), "Parent transaction", "20", LocalDate.of(2025, 2, 1));
-        createTransaction(childCategory.getId(), "Child transaction", "7", LocalDate.of(2025, 2, 2));
-        createTransaction(otherCategory.getId(), "Unrelated", "100", LocalDate.of(2025, 3, 1));
-
-        ClassificationsViewPOM refreshed = view.refresh();
-        refreshed.categoryTree().selectCategory(category.getName());
-
-        assertEquals(2, refreshed.table().rowCount());
-        assertTrue(refreshed.table().items().stream()
-                .allMatch(transaction -> Set.of(category.getId(), childCategory.getId())
-                        .contains(transaction.getCategoryId())));
-
-        refreshed.categoryTree().selectCategoriesRoot();
-        assertTrue(refreshed.table().items().isEmpty());
     }
 
     @Test
