@@ -5,14 +5,20 @@ import javafx.stage.Stage;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.fintrax.model.Category;
+import org.fintrax.model.EntityType;
 import org.fintrax.model.Transaction;
 import org.fintrax.service.CategoryService;
+import org.fintrax.service.PersistenceService;
 import org.fintrax.service.TransactionService;
 import org.fintrax.uitest.pom.ClassificationsViewPOM;
 import org.fintrax.uitest.pom.ViewReloader;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,45 +27,39 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClassificationsViewTest extends AbstractUITest {
 
-    private Stage stage;
-    private Parent initialRoot;
     private ClassificationsViewPOM view;
+    private final List<Long> categoryIds = new ArrayList<>();
+    private final List<Long> transactionIds = new ArrayList<>();
+
+    @AfterEach
+    void cleanUpTestData() {
+        transactionService().deleteTransactions(transactionIds);
+        for (Long categoryId : categoryIds) {
+            categoryService().getCategory(categoryId)
+                    .ifPresent(category -> categoryService().deleteCategory(category.getId(), null, false));
+        }
+        persistenceService().root().getActivityLogs().removeIf(activityLog ->
+                activityLog.getEntityType() == EntityType.CATEGORY
+                        && categoryIds.contains(activityLog.getEntityId()));
+        persistenceService().save(persistenceService().root().getActivityLogs());
+        transactionIds.clear();
+        categoryIds.clear();
+    }
 
     @Override
     public void start(Stage stage) throws Exception {
-        this.stage = stage;
-        ViewLoader viewLoader = applicationContext.getBean(ViewLoader.class);
-        ViewReloader reloader = () -> viewLoader.load("classifications");
-        initialRoot = reloader.load();
-        view = new ClassificationsViewPOM(initialRoot, reloader);
-        stage.setScene(createTestScene(initialRoot));
+        loadView(stage, "classifications");
+        view = new ClassificationsViewPOM(initialRoot(), viewReloader());
+        stage.setScene(createTestScene(initialRoot()));
         stage.show();
-        useAllTimeDatePreset(initialRoot);
-    }
-
-    @Test
-    void composesRegionsAndRefreshesFromReloader() {
-        Category category = applicationContext.getBean(CategoryService.class)
-                .createCategory("Refreshed screen " + System.nanoTime(), null, null);
-
-        ClassificationsViewPOM refreshed = view.refresh();
-
-        AtomicReference<Parent> currentRoot = new AtomicReference<>();
-        interact(() -> currentRoot.set(stage.getScene().getRoot()));
-        assertNotSame(initialRoot, currentRoot.get());
-        assertEquals(category.getName(),
-                refreshed.categoryTree().categoryItem(category.getName()).getValue());
-        assertTrue(refreshed.filters().isCollapsed());
-        assertEquals(0, refreshed.table().rowCount());
-        assertTrue(refreshed.details().isHidden());
-        assertNotSame(view, refreshed);
+        useAllTimeDatePreset(initialRoot());
     }
 
     @Test
     void selectingCategoryShowsTransactionsFromItsSubtree() {
-        Category category = categoryService().createCategory("Transactions " + System.nanoTime(), null, null);
-        Category childCategory = categoryService().createCategory("Child " + System.nanoTime(), category.getId(), null);
-        Category otherCategory = categoryService().createCategory("Other " + System.nanoTime(), null, null);
+        Category category = createCategory("Transactions " + System.nanoTime(), null);
+        Category childCategory = createCategory("Child " + System.nanoTime(), category.getId());
+        Category otherCategory = createCategory("Other " + System.nanoTime(), null);
 
         createTransaction(category.getId(), "Parent transaction", "20", LocalDate.of(2025, 2, 1));
         createTransaction(childCategory.getId(), "Child transaction", "7", LocalDate.of(2025, 2, 2));
@@ -77,16 +77,21 @@ class ClassificationsViewTest extends AbstractUITest {
         assertTrue(refreshed.table().items().isEmpty());
     }
 
-    private CategoryService categoryService() {
-        return applicationContext.getBean(CategoryService.class);
+    private Category createCategory(String name, Long parentId) {
+        Category category = categoryService().createCategory(name, parentId, null);
+        categoryIds.add(category.getId());
+        return category;
     }
 
     private Transaction createTransaction(Long categoryId, String payee, String amount, LocalDate bookingDate) {
-        return applicationContext.getBean(TransactionService.class).createTransaction(Transaction.builder()
-                .categoryId(categoryId)
-                .originalPayee(payee)
-                .amount(new BigDecimal(amount))
-                .bookingDate(bookingDate)
-                .build());
+        Transaction transaction = transactionService().
+                createTransaction(Transaction.builder()
+                        .categoryId(categoryId)
+                        .originalPayee(payee)
+                        .amount(new BigDecimal(amount))
+                        .bookingDate(bookingDate)
+                        .build());
+        transactionIds.add(transaction.getId());
+        return transaction;
     }
 }

@@ -1103,10 +1103,6 @@ class ClassificationsControllerTest extends AbstractUITest {
         interact(lookup("#pickerSave").<Button>query()::fire);
     }
 
-    private CategoryService categoryService() {
-        return applicationContext.getBean(CategoryService.class);
-    }
-
     private LabelService labelService() {
         return applicationContext.getBean(LabelService.class);
     }

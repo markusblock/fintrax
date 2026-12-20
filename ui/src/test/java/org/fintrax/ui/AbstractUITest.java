@@ -4,6 +4,13 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.ComboBox;
 import javafx.stage.Stage;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.experimental.Accessors;
+import org.fintrax.service.CategoryService;
+import org.fintrax.service.PersistenceService;
+import org.fintrax.service.TransactionService;
+import org.fintrax.uitest.pom.ViewReloader;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -14,14 +21,21 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.core.env.MapPropertySource;
 import org.testfx.framework.junit5.ApplicationTest;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.Map;
 
+@Getter(AccessLevel.PROTECTED)
+@Accessors(fluent = true)
 public abstract class AbstractUITest extends ApplicationTest {
     private static final double TEST_SCENE_WIDTH = 1024;
     private static final double TEST_SCENE_HEIGHT = 768;
+    private Stage stage;
+    private ViewLoader viewLoader;
+    private Parent initialRoot;
+    private ViewReloader viewReloader;
 
     @RegisterExtension
     protected static final UiTestFailureScreenshotExtension screenshotOnFailure =
@@ -62,8 +76,11 @@ public abstract class AbstractUITest extends ApplicationTest {
         }
     }
 
-    @Override
-    public void start(Stage stage) throws Exception {
+    protected void loadView(Stage stage, String viewName) throws IOException {
+        this.stage = stage;
+        this.viewLoader = applicationContext.getBean(ViewLoader.class);
+        this.viewReloader = () -> viewLoader().load(viewName);
+        this.initialRoot = viewReloader().load();
     }
 
     protected Scene createTestScene(Parent root) {
@@ -82,4 +99,17 @@ public abstract class AbstractUITest extends ApplicationTest {
                 .findFirst().orElseThrow();
         datePresetFilter.getSelectionModel().select(allTimeIndex);
     }
+
+    protected CategoryService categoryService() {
+        return applicationContext.getBean(CategoryService.class);
+    }
+
+    protected TransactionService transactionService() {
+        return applicationContext.getBean(TransactionService.class);
+    }
+
+    protected PersistenceService persistenceService() {
+        return applicationContext.getBean(PersistenceService.class);
+    }
+
 }
