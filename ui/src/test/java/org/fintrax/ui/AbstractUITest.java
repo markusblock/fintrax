@@ -9,6 +9,7 @@ import lombok.Getter;
 import lombok.experimental.Accessors;
 import org.fintrax.service.CategoryService;
 import org.fintrax.service.PersistenceService;
+import org.fintrax.service.SettingsService;
 import org.fintrax.service.TransactionService;
 import org.fintrax.uitest.pom.ViewReloader;
 import org.junit.jupiter.api.AfterAll;
@@ -86,8 +87,13 @@ public abstract class AbstractUITest extends ApplicationTest {
     protected Scene createTestScene(Parent root) {
         Scene scene = new Scene(root, TEST_SCENE_WIDTH, TEST_SCENE_HEIGHT);
         FintraxUI.configureScene(scene);
-        FintraxUI.applyTheme(scene, "light");
+        FintraxUI.applyTheme(scene, applicationContext.getBean(SettingsService.class).getTheme());
         return scene;
+    }
+
+    protected void createTestScene(Stage stage, Parent root) {
+        stage.setScene(createTestScene(root));
+        stage.show();
     }
 
     protected void useAllTimeDatePreset(Parent root) {

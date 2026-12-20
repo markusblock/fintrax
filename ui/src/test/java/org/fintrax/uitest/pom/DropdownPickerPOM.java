@@ -115,12 +115,22 @@ public class DropdownPickerPOM extends AbstractPOM {
 
     /** Checks or unchecks a multiple-selection option, firing the checkbox action when state changes. */
     public DropdownPickerPOM setOptionChecked(String optionName, boolean checked) {
+        if (read(() -> checkBoxFor(optionName) != null)) {
+            setRenderedOptionChecked(optionName, checked);
+            return this;
+        }
+        setSearchText(optionName);
+        waitForOptions();
+        setRenderedOptionChecked(optionName, checked);
+        return this;
+    }
+
+    private void setRenderedOptionChecked(String optionName, boolean checked) {
         interact(() -> {
             CheckBox checkBox = checkBoxFor(optionName);
             if (checkBox == null) throw new ElementNotFoundException("Picker option not found: " + optionName);
             if (checkBox.isSelected() != checked) checkBox.fire();
         });
-        return this;
     }
 
     /** Sends a key press to the picker search field. */
@@ -138,6 +148,7 @@ public class DropdownPickerPOM extends AbstractPOM {
     /** Fires the picker save/select button (multiple selection). */
     public DropdownPickerPOM save() {
         interact(() -> pickerNode("#pickerSave", Button.class).fire());
+        waitUntilClosed();
         return this;
     }
 

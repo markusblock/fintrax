@@ -5,12 +5,16 @@ import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
+import org.fintrax.config.I18n;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -94,6 +98,26 @@ public class FilterPanelPOM extends ViewPOM {
         return read(() -> typed("#collapsedFilterSummary", TextField.class).isVisible());
     }
 
+    /** Returns the minimum amount text. */
+    public String minAmountText() {
+        return read(() -> typed("#minAmountField", TextField.class).getText());
+    }
+
+    /** Returns the maximum amount text. */
+    public String maxAmountText() {
+        return read(() -> typed("#maxAmountField", TextField.class).getText());
+    }
+
+    /** Returns whether the clear-filters action is present. */
+    public boolean hasClearAction() {
+        return tryLookup("#clearFiltersButton").isPresent();
+    }
+
+    /** Returns whether the apply-filters action is present. */
+    public boolean hasApplyAction() {
+        return tryLookup("#applyFiltersButton").isPresent();
+    }
+
     // ── Date filters ────────────────────────────────────────────────────────
 
     /** Sets the date preset via the combobox. Use preset names like "THIS_YEAR", "ALL_TIME". */
@@ -112,22 +136,38 @@ public class FilterPanelPOM extends ViewPOM {
         return this;
     }
 
-    /** Sets the from-date picker value. */
+    /** Returns the selected date preset name. */
+    public String datePreset() {
+        return read(() -> String.valueOf(typed("#datePresetFilter", ComboBox.class).getValue()));
+    }
+
+    /** Returns the selected from-date value. */
+    public LocalDate fromDate() {
+        return read(() -> typed("#fromDateFilter", DatePicker.class).getValue());
+    }
+
+    /** Returns the selected to-date value. */
+    public LocalDate toDate() {
+        return read(() -> typed("#toDateFilter", DatePicker.class).getValue());
+    }
+
+    /** Sets the from-date editor text using the current locale's short date format. */
     public FilterPanelPOM setFromDate(LocalDate date) {
-        interact(() -> {
-            DatePicker picker = typed("#fromDateFilter", DatePicker.class);
-            picker.setValue(date);
-            picker.getEditor().setText(formatDate(date));
-        });
+        interact(() -> typed("#fromDateFilter", DatePicker.class).getEditor().setText(formatDate(date)));
         return this;
     }
 
-    /** Sets the to-date picker value. */
+    /** Sets the to-date editor text using the current locale's short date format. */
     public FilterPanelPOM setToDate(LocalDate date) {
+        interact(() -> typed("#toDateFilter", DatePicker.class).getEditor().setText(formatDate(date)));
+        return this;
+    }
+
+    /** Sets both date editor values in one UI interaction. */
+    public FilterPanelPOM setDateRange(LocalDate fromDate, LocalDate toDate) {
         interact(() -> {
-            DatePicker picker = typed("#toDateFilter", DatePicker.class);
-            picker.setValue(date);
-            picker.getEditor().setText(formatDate(date));
+            typed("#fromDateFilter", DatePicker.class).getEditor().setText(formatDate(fromDate));
+            typed("#toDateFilter", DatePicker.class).getEditor().setText(formatDate(toDate));
         });
         return this;
     }
@@ -232,8 +272,20 @@ public class FilterPanelPOM extends ViewPOM {
         return read(() -> button("#labelFilterButton").getAccessibleText());
     }
 
+    /** Returns the names of label chips currently displayed on the label filter button. */
+    public List<String> selectedLabelNames() {
+        return read(() -> {
+            List<String> names = new ArrayList<>();
+            for (Node child : button("#labelFilterButton").lookupAll(".label-chip")) {
+                if (child instanceof Label label) names.add(label.getText());
+            }
+            return List.copyOf(names);
+        });
+    }
+
     /** Opens the label picker dropdown. */
     public FilterPanelPOM openLabelPicker() {
+        picker.waitUntilClosed();
         interact(() -> button("#labelFilterButton").fire());
         picker.waitUntilOpen();
         picker.waitForOptions();
@@ -263,6 +315,6 @@ public class FilterPanelPOM extends ViewPOM {
     private static String formatDate(LocalDate date) {
         if (date == null) return "";
         DateTimeFormatter formatter = DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.SHORT);
-        return date.format(formatter.withLocale(java.util.Locale.getDefault()));
+        return date.format(formatter.withLocale(I18n.getCurrentLocale()));
     }
 }

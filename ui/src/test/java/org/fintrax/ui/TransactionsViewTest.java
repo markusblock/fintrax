@@ -54,6 +54,8 @@ import org.fintrax.service.RuleService;
 import org.fintrax.service.SettingsService;
 import org.fintrax.service.TransactionService;
 import org.fintrax.ui.controller.NewTransactionState;
+import org.fintrax.uitest.pom.TransactionTablePOM;
+import org.fintrax.uitest.pom.TransactionViewPOM;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -78,7 +80,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class TransactionsControllerTest extends AbstractUITest {
+class TransactionsViewTest extends AbstractUITest {
+    private TransactionViewPOM view;
     private Category testCategory;
     private Transaction testCategoryTransaction;
     private Transaction detailSparseTransaction;
@@ -93,8 +96,7 @@ class TransactionsControllerTest extends AbstractUITest {
 
     @Override
     public void start(Stage stage) throws Exception {
-        testCategory = applicationContext.getBean(CategoryService.class)
-                .createCategory("Cell category " + System.nanoTime(), null, null);
+        testCategory = categoryService().createCategory("Cell category " + System.nanoTime(), null, null);
         org.fintrax.model.Label label = applicationContext.getBean(LabelService.class)
                 .createLabel("Cell label " + System.nanoTime(), "#3B82F6", null);
         org.fintrax.model.BankAccount detailAccount = applicationContext.getBean(AccountService.class)
@@ -137,137 +139,79 @@ class TransactionsControllerTest extends AbstractUITest {
         }
         applicationContext.getBean(NewTransactionState.class).markNew(List.of(testCategoryTransaction.getId()));
 
-        Parent root = applicationContext.getBean(ViewLoader.class).load("transactions");
-        Scene scene = new Scene(root, 1024, 768);
-        FintraxUI.configureScene(scene);
-        FintraxUI.applyTheme(scene, applicationContext.getBean(SettingsService.class).getTheme());
-        stage.setScene(scene);
-        stage.show();
+        loadView(stage, "transactions");
+        view = new TransactionViewPOM(initialRoot(), viewReloader());
+        createTestScene(stage, initialRoot());
     }
 
     @Test
     void transactionLabelsShowAsColoredChips() {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        Transaction transaction = table.getItems().stream()
+        Transaction transaction = view.table().items().stream()
                 .filter(item -> item.getLabelIds() != null && !item.getLabelIds().isEmpty())
                 .findFirst()
                 .orElseThrow();
         Long labelId = transaction.getLabelIds().iterator().next();
         org.fintrax.model.Label label = applicationContext.getBean(LabelService.class)
                 .getLabel(labelId).orElseThrow();
-        TableColumn<?, ?> labelsColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.labels").equals(column.getText()))
-                .findFirst()
-                .orElseThrow();
-        TableCell<?, ?> labelsCell = table.lookupAll(".table-cell").stream()
-                .filter(TableCell.class::isInstance)
-                .map(node -> (TableCell<?, ?>) node)
-                .filter(cell -> !cell.isEmpty() && cell.getTableColumn() == labelsColumn
-                        && cell.getTableRow() != null
-                        && cell.getTableRow().getItem() instanceof Transaction rowTransaction
-                        && transaction.getId().equals(rowTransaction.getId()))
-                .findFirst()
-                .orElseThrow();
+        var chips = view.table().labelCellChips(transaction, I18n.get("col.labels"));
 
-        assertTrue(labelsCell.getGraphic() instanceof HBox);
-        HBox control = (HBox) labelsCell.getGraphic();
-        javafx.scene.control.Label chip = (javafx.scene.control.Label)
-                ((HBox) control.getChildren().getFirst()).getChildren().getFirst();
-        assertEquals(label.getName(), chip.getText());
+        assertEquals(label.getName(), chips.getFirst().getName());
         assertEquals(javafx.scene.paint.Color.web(label.getColor()),
-                chip.getBackground().getFills().getFirst().getFill());
+                chips.getFirst().getColor());
     }
 
     @Test
     void transactionTableShowsDisplayPurposeWhileDetailsShowRawPurpose() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        TableColumn<?, ?> purposeColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.purpose").equals(column.getText()))
-                .findFirst().orElseThrow();
-
-        int rowIndex = table.getItems().indexOf(testCategoryTransaction);
-        assertTrue(rowIndex >= 0);
-        scrollToRow(table, rowIndex);
-        WaitForAsyncUtils.waitForFxEvents();
+        assertTrue(view.table().items().contains(testCategoryTransaction));
         assertEquals("Test transaction purpose",
-                transactionCell(table, purposeColumn, testCategoryTransaction).getText());
+                view.table().cellText(testCategoryTransaction, I18n.get("col.purpose")));
 
         showTransactionDetail(testCategoryTransaction);
-        assertEquals(testCategoryTransaction.getPurpose(), detailText("#purposeValue"));
+        assertEquals(testCategoryTransaction.getPurpose(), view.details().purpose());
     }
 
     @Test
     void moneyColumnsShowCurrencyInHeadersAndRightAlignValues() {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        TableColumn<?, ?> amountColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.amount").equals(column.getText()))
-                .findFirst().orElseThrow();
-        TableColumn<?, ?> balanceColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.balance").equals(column.getText()))
-                .findFirst().orElseThrow();
-
-        interact(() -> table.scrollTo(table.getItems().indexOf(testCategoryTransaction)));
-        WaitForAsyncUtils.waitForFxEvents();
-
+        var table = view.table();
         assertEquals(String.format("%,.2f", testCategoryTransaction.getAmount().doubleValue()),
-                transactionCell(table, amountColumn, testCategoryTransaction).getText());
-        assertEquals(Pos.CENTER_RIGHT,
-                transactionCell(table, amountColumn, testCategoryTransaction).getAlignment());
+                table.cellText(testCategoryTransaction, I18n.get("col.amount")));
+        assertEquals(Pos.CENTER_RIGHT, table.cellAlignment(testCategoryTransaction, I18n.get("col.amount")));
         assertEquals(String.format("%,.2f", testCategoryTransaction.getBalanceAfter().doubleValue()),
-                transactionCell(table, balanceColumn, testCategoryTransaction).getText());
-        assertEquals(Pos.CENTER_RIGHT,
-                transactionCell(table, balanceColumn, testCategoryTransaction).getAlignment());
+                table.cellText(testCategoryTransaction, I18n.get("col.balance")));
+        assertEquals(Pos.CENTER_RIGHT, table.cellAlignment(testCategoryTransaction, I18n.get("col.balance")));
         assertTrue(I18n.get("col.amount").contains("€"));
         assertTrue(I18n.get("col.balance").contains("€"));
     }
 
     @Test
     void futureBookingDatesAreMutedAndDoNotShowSaldo() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        TableColumn<?, ?> balanceColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.balance").equals(column.getText()))
-                .findFirst().orElseThrow();
-        TableColumn<?, ?> payeeColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.payee").equals(column.getText()))
-                .findFirst().orElseThrow();
-
-        int futureRowIndex = table.getItems().indexOf(futureTransaction);
-        assertTrue(futureRowIndex >= 0);
-        scrollToRow(table, futureRowIndex);
-        interact(table::applyCss);
+        var table = view.table();
+        assertTrue(table.indexOf(futureTransaction) >= 0);
+        var futurePayeeCell = table.cellFor(futureTransaction, I18n.get("col.payee"));
+        var futureBalanceCell = table.cellFor(futureTransaction, I18n.get("col.balance"));
         WaitForAsyncUtils.waitForFxEvents();
-        TableCell<?, ?> futurePayeeCell = transactionCell(table, payeeColumn, futureTransaction);
         var futurePayeeTextFill = futurePayeeCell.getTextFill();
-        assertNull(transactionCell(table, balanceColumn, futureTransaction).getText());
+        assertNull(futureBalanceCell.getText());
 
-        int todayRowIndex = table.getItems().indexOf(testCategoryTransaction);
-        scrollToRow(table, todayRowIndex);
-        interact(table::applyCss);
+        var todayPayeeCell = table.cellFor(testCategoryTransaction, I18n.get("col.payee"));
+        var todayBalanceCell = table.cellFor(testCategoryTransaction, I18n.get("col.balance"));
         WaitForAsyncUtils.waitForFxEvents();
-        assertNotEquals(futurePayeeTextFill,
-                transactionCell(table, payeeColumn, testCategoryTransaction).getTextFill());
+        assertNotEquals(futurePayeeTextFill, todayPayeeCell.getTextFill());
         assertEquals(String.format("%,.2f", testCategoryTransaction.getBalanceAfter().doubleValue()),
-                transactionCell(table, balanceColumn, testCategoryTransaction).getText());
+                todayBalanceCell.getText());
 
         showTransactionDetail(futureTransaction);
-        assertEquals("", detailText("#balanceValue"));
+        assertEquals("", view.details().balance());
     }
 
     @Test
     void clickingNewTransactionRemovesBoldFromThatRow() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        int rowIndex = table.getItems().indexOf(testCategoryTransaction);
-        scrollToRow(table, rowIndex);
-        WaitForAsyncUtils.waitForFxEvents();
-        TableRow<Transaction> row = rowFor(table, rowIndex);
-        TableColumn<?, ?> payeeColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.payee").equals(column.getText()))
-                .findFirst().orElseThrow();
-        interact(table::applyCss);
+        var table = view.table();
+        TableCell<?, ?> payeeCell = table.cellFor(testCategoryTransaction, I18n.get("col.payee"));
+        TableRow<Transaction> row = table.rowFor(table.indexOf(testCategoryTransaction));
         WaitForAsyncUtils.waitForFxEvents();
 
-        assertTrue(transactionCell(table, payeeColumn, testCategoryTransaction)
-                .getFont().getStyle().contains("Bold"));
+        assertTrue(payeeCell.getFont().getStyle().contains("Bold"));
 
         interact(() -> Event.fireEvent(row, new MouseEvent(MouseEvent.MOUSE_CLICKED,
                 1, 1, 1, 1, MouseButton.PRIMARY, 1,
@@ -278,39 +222,17 @@ class TransactionsControllerTest extends AbstractUITest {
 
         assertFalse(applicationContext.getBean(NewTransactionState.class)
                 .isUnviewedNew(testCategoryTransaction.getId()));
-        interact(table::applyCss);
         WaitForAsyncUtils.waitForFxEvents();
-        assertFalse(transactionCell(table, payeeColumn, testCategoryTransaction)
-                .getFont().getStyle().contains("Bold"));
+        assertFalse(payeeCell.getFont().getStyle().contains("Bold"));
     }
 
     @Test
     void unassignedCategoryAndLabelCellsHaveNoPlaceholderText() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        TableColumn<?, ?> categoryColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.category").equals(column.getText()))
-                .findFirst().orElseThrow();
-        TableColumn<?, ?> labelsColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.labels").equals(column.getText()))
-                .findFirst().orElseThrow();
-        int rowIndex = table.getItems().indexOf(detailSparseTransaction);
-        assertTrue(rowIndex >= 0);
-        scrollToRow(table, rowIndex);
-        TableCell<?, ?> categoryCell = transactionCell(table, categoryColumn, detailSparseTransaction);
-        TableCell<?, ?> labelsCell = transactionCell(table, labelsColumn, detailSparseTransaction);
-
-        HBox categoryControl = (HBox) categoryCell.getGraphic();
-        assertEquals("", ((javafx.scene.control.Label) categoryControl.getChildren().getFirst()).getText());
-        assertTrue(categoryControl.getChildren().getLast() instanceof Button);
-
-        HBox labelsControl = (HBox) labelsCell.getGraphic();
-        HBox chips = (HBox) labelsControl.getChildren().getFirst();
-        assertTrue(chips.getChildren().stream()
-                .filter(Labeled.class::isInstance)
-                .map(Labeled.class::cast)
-                .filter(Node::isVisible)
-                .allMatch(label -> label.getText() == null || label.getText().isBlank()));
-        assertTrue(labelsControl.getChildren().getLast() instanceof Button);
+        var table = view.table();
+        assertEquals("", table.categoryCellValue(detailSparseTransaction, I18n.get("col.category")));
+        assertNotNull(table.assignmentCellArrowText(detailSparseTransaction, I18n.get("col.category")));
+        assertTrue(table.labelCellChipNames(detailSparseTransaction, I18n.get("col.labels")).isEmpty());
+        assertNotNull(table.assignmentCellArrowText(detailSparseTransaction, I18n.get("col.labels")));
     }
 
     @Test
@@ -359,20 +281,12 @@ class TransactionsControllerTest extends AbstractUITest {
 
     @Test
     void datePresetFillsCalendarPeriodBounds() {
-        ComboBox<?> presets = lookup("#datePresetFilter").query();
-        DatePicker fromDate = lookup("#fromDateFilter").query();
-        DatePicker toDate = lookup("#toDateFilter").query();
         LocalDate today = LocalDate.now();
 
-        interact(() -> {
-            int previousYearIndex = presets.getItems().indexOf(presets.getItems().stream()
-                    .filter(preset -> preset.toString().equals("PREVIOUS_YEAR"))
-                    .findFirst().orElseThrow());
-            presets.getSelectionModel().select(previousYearIndex);
-        });
+        view.search().setDatePreset("PREVIOUS_YEAR");
 
-        assertEquals(LocalDate.of(today.getYear() - 1, 1, 1), fromDate.getValue());
-        assertEquals(LocalDate.of(today.getYear() - 1, 12, 31), toDate.getValue());
+        assertEquals(LocalDate.of(today.getYear() - 1, 1, 1), view.search().fromDate());
+        assertEquals(LocalDate.of(today.getYear() - 1, 12, 31), view.search().toDate());
     }
 
     @Test
@@ -399,42 +313,26 @@ class TransactionsControllerTest extends AbstractUITest {
     @Test
     void collapsedSummaryListsConfiguredAdditionalFiltersAndFiltersCanBeExpanded() throws TimeoutException {
         Button toggleFiltersButton = lookup("#toggleAdditionalFiltersButton").query();
-        Button categoryFilter = lookup("#categoryFilter").query();
         String categoryName = testCategory.getName();
 
-        interact(toggleFiltersButton::fire);
+        view.search().expand();
         assertEquals("fth-chevron-up", ((FontIcon) toggleFiltersButton.getGraphic()).getIconLiteral());
-        assertTrue(lookup("#additionalFilters").query().isVisible());
-        selectCategoryForFilter(categoryFilter, categoryName);
-        interact(() -> {
-            lookup("#minAmountField").<TextField>query().setText("25.00");
-        });
-        interact(toggleFiltersButton::fire);
+        assertTrue(view.search().isExpanded());
+        view.search().selectCategory(categoryName).setMinAmount(new BigDecimal("25.00")).collapse();
 
-        TextField summary = lookup("#collapsedFilterSummary").query();
-        assertFalse(summary.isEditable());
-        assertTrue(summary.isVisible());
+        assertTrue(view.search().isCollapsedSummaryVisible());
         assertEquals(I18n.get("filter.summary.item", I18n.get("filter.category"), categoryName)
                         + " · "
                         + I18n.get("filter.summary.item", I18n.get("filter.minAmount"), "25.00"),
-                summary.getText());
+                view.search().collapsedSummaryText());
 
-        interact(toggleFiltersButton::fire);
-        assertTrue(lookup("#additionalFilters").query().isVisible());
-        assertFalse(summary.isVisible());
+        view.search().expand();
+        assertTrue(view.search().isExpanded());
+        assertFalse(view.search().isCollapsedSummaryVisible());
     }
 
     @Test
     void transactionDateColumnsUseCurrentLocaleShortDateFormat() {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        TableColumn<?, ?> bookingDateColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.bookingDate").equals(column.getText()))
-                .findFirst()
-                .orElseThrow();
-        TableColumn<?, ?> valueDateColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.valueDate").equals(column.getText()))
-                .findFirst()
-                .orElseThrow();
         Transaction transaction = testCategoryTransaction;
         String expectedDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
                 .withLocale(I18n.getCurrentLocale())
@@ -442,145 +340,66 @@ class TransactionsControllerTest extends AbstractUITest {
         String expectedValueDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
                 .withLocale(I18n.getCurrentLocale())
                 .format(transaction.getValueDate());
-        interact(() -> table.scrollTo(table.getItems().indexOf(transaction)));
-        WaitForAsyncUtils.waitForFxEvents();
 
-        assertEquals(expectedDate, transactionCell(table, bookingDateColumn, transaction).getText());
-        assertEquals(expectedValueDate, transactionCell(table, valueDateColumn, transaction).getText());
+        assertEquals(expectedDate, view.table().cellText(transaction, I18n.get("col.bookingDate")));
+        assertEquals(expectedValueDate, view.table().cellText(transaction, I18n.get("col.valueDate")));
     }
 
     @Test
     void doubleClickingTransactionDataCellOpensDetailsForThatTransaction() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        int rowIndex = table.getItems().indexOf(testCategoryTransaction);
-        scrollToRow(table, rowIndex);
-        TableColumn<?, ?> payeeColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.payee").equals(column.getText()))
-                .findFirst()
-                .orElseThrow();
-        TableCell<?, ?> payeeCell = transactionCell(table, payeeColumn, testCategoryTransaction);
+        assertTrue(view.details().isHidden());
+        view.table().doubleClickCell(testCategoryTransaction, I18n.get("col.payee"));
 
-        assertFalse(lookup("#detailPanel").query().isVisible());
-        interact(() -> Event.fireEvent(payeeCell, new MouseEvent(MouseEvent.MOUSE_CLICKED,
-                1, 1, 1, 1, MouseButton.PRIMARY, 2,
-                false, false, false, false,
-                false, false, false, true, false, true,
-                new PickResult(payeeCell, 1, 1))));
-        WaitForAsyncUtils.waitForFxEvents();
-
-        assertTrue(lookup("#detailPanel").query().isVisible());
-        assertEquals("Display popup test", detailText("#payeeValue"));
+        assertTrue(view.details().isVisible());
+        assertEquals("Display popup test", view.details().payee());
     }
 
     @Test
     void clickingCategoryOrLabelPickerButtonsOpensDropdowns() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
+        var table = view.table();
         List<Transaction> transactions = List.of(testCategoryTransaction, detailSparseTransaction);
         int transactionIndex = 0;
 
         for (String columnKey : List.of("col.category", "col.labels")) {
             Transaction transaction = transactions.get(transactionIndex++);
-            int rowIndex = table.getItems().indexOf(transaction);
-            scrollToRow(table, rowIndex);
-            TableColumn<?, ?> column = table.getColumns().stream()
-                    .filter(candidate -> I18n.get(columnKey).equals(candidate.getText()))
-                    .findFirst()
-                    .orElseThrow();
-            TableCell<?, ?> cell = transactionCell(table, column, transaction);
-
-            Button pickerButton = (Button) cell.lookup(".assignment-picker-button");
+            TableCell<?, ?> cell = table.cellFor(transaction, I18n.get(columnKey));
+            Node pickerButton = cell.lookup(".assignment-picker-button");
             assertNotNull(pickerButton.getScene(), "picker button should be attached to the transaction table");
             assertNotNull(pickerButton.localToScreen(pickerButton.getBoundsInLocal()),
                     "picker button should have screen coordinates");
-            interact(pickerButton::fire);
-            assertTrue(table.getSelectionModel().getSelectedItems().stream()
-                    .anyMatch(selected -> selected.getId().equals(transaction.getId())),
+            table.openAssignmentCellPicker(transaction, I18n.get(columnKey));
+            assertTrue(table.selectedTransactionIds().contains(transaction.getId()),
                     "picker button should select its transaction");
-            waitForPicker();
-            assertFalse(lookup("#detailPanel").query().isVisible());
+            assertTrue(table.picker().isOpen());
+            assertTrue(view.details().isHidden());
         }
-        TextField searchField = lookup("#pickerSearch").query();
-        interact(() -> Event.fireEvent(searchField, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
-                false, false, false, false)));
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> lookup("#pickerSearch").tryQuery().isEmpty());
+        table.picker().pressKeyOnSearch(KeyCode.ESCAPE).waitUntilClosed();
     }
 
     @Test
     void categoryAndLabelDropdownButtonsToggleTheirPickers() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        TableColumn<?, ?> categoryColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.category").equals(column.getText()))
+        var table = view.table();
+        Transaction categoryTransaction = table.items().stream()
+                .filter(transaction -> transaction.getCategoryId() != null).findFirst().orElseThrow();
+        table.openAssignmentCellPicker(categoryTransaction, I18n.get("col.category"));
+        assertTrue(table.picker().isOpen());
+        table.closeAssignmentCellPicker(categoryTransaction, I18n.get("col.category"));
+        assertFalse(table.picker().isOpen());
+
+        Transaction labeledTransaction = table.items().stream()
+                .filter(transaction -> transaction.getLabelIds() != null && !transaction.getLabelIds().isEmpty())
                 .findFirst().orElseThrow();
-        Transaction categoryTransaction = table.getItems().get(indexOfTransactionWithCategory(table));
-        TableCell<?, ?> categoryCell = transactionCell(table, categoryColumn, categoryTransaction);
-        HBox categoryControl = (HBox) categoryCell.getGraphic();
-        Button categoryDropdown = (Button) categoryControl.getChildren().get(1);
-
-        interact(categoryDropdown::fire);
-        waitForPicker();
-        assertTrue(lookup("#searchableDropdownPicker").tryQuery().isPresent());
-        interact(categoryDropdown::fire);
-        waitForPickerToClose();
-        assertTrue(lookup("#pickerSearch").tryQuery().isEmpty());
-
-        TableColumn<?, ?> labelsColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.labels").equals(column.getText()))
-                .findFirst().orElseThrow();
-        Transaction labeledTransaction = table.getItems().get(indexOfTransactionWithLabels(table));
-        TableCell<?, ?> labelsCell = transactionCell(table, labelsColumn, labeledTransaction);
-        HBox labelsControl = (HBox) labelsCell.getGraphic();
-        Button labelsDropdown = (Button) labelsControl.getChildren().get(1);
-
-        interact(labelsDropdown::fire);
-        waitForPicker();
-        assertTrue(lookup("#searchableDropdownPicker").tryQuery().isPresent());
-        interact(labelsDropdown::fire);
-        waitForPickerToClose();
-        assertTrue(lookup("#pickerSearch").tryQuery().isEmpty());
-    }
-
-    private TableCell<?, ?> transactionCell(TableView<Transaction> table, TableColumn<?, ?> column,
-                                            Transaction transaction) {
-        return table.lookupAll(".table-cell").stream()
-                .filter(TableCell.class::isInstance)
-                .map(node -> (TableCell<?, ?>) node)
-                .filter(cell -> !cell.isEmpty() && cell.getTableColumn() == column
-                        && cell.getTableRow() != null && cell.getTableRow().getItem() == transaction)
-                .findFirst()
-                .orElseThrow();
+        table.openAssignmentCellPicker(labeledTransaction, I18n.get("col.labels"));
+        assertTrue(table.picker().isOpen());
+        table.closeAssignmentCellPicker(labeledTransaction, I18n.get("col.labels"));
+        assertFalse(table.picker().isOpen());
     }
 
     @Test
     void transactionTableShowsAccountNameColumn() {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        TableColumn<?, ?> accountColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.account").equals(column.getText()))
-                .findFirst()
-                .orElseThrow();
-
-        interact(() -> table.scrollTo(table.getItems().indexOf(testCategoryTransaction)));
-        WaitForAsyncUtils.waitForFxEvents();
-        TableCell<?, ?> accountCell = accountCellFor(table, accountColumn, testCategoryTransaction.getId());
-        assertEquals("Detail test bank (DE89****3000)", accountCell.getText());
-
-        interact(() -> table.scrollTo(table.getItems().indexOf(detailSparseTransaction)));
-        WaitForAsyncUtils.waitForFxEvents();
-        TableCell<?, ?> sparseAccountCell = accountCellFor(table, accountColumn, detailSparseTransaction.getId());
-        assertEquals("", sparseAccountCell.getText());
-    }
-
-    private TableCell<?, ?> accountCellFor(TableView<Transaction> table, TableColumn<?, ?> accountColumn,
-                                           Long transactionId) {
-        return table.lookupAll(".table-cell").stream()
-                .filter(TableCell.class::isInstance)
-                .map(node -> (TableCell<?, ?>) node)
-                .filter(cell -> !cell.isEmpty() && cell.getTableColumn() == accountColumn
-                        && cell.getTableRow() != null
-                        && cell.getTableRow().getItem() instanceof Transaction rowTransaction
-                        && transactionId.equals(rowTransaction.getId()))
-                .findFirst()
-                .orElseThrow();
+        assertEquals("Detail test bank (DE89****3000)",
+                view.table().cellText(testCategoryTransaction, I18n.get("col.account")));
+        assertEquals("", view.table().cellText(detailSparseTransaction, I18n.get("col.account")));
     }
 
     @Test
@@ -596,124 +415,84 @@ class TransactionsControllerTest extends AbstractUITest {
                 Transaction.builder().originalPayee("date-filter-outside-" + System.nanoTime())
                         .bookingDate(matchingDate.plusDays(1)).valueDate(matchingDate.plusDays(2))
                         .amount(BigDecimal.ONE).build());
-        DatePicker fromDate = lookup("#fromDateFilter").query();
-        DatePicker toDate = lookup("#toDateFilter").query();
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        DateTimeFormatter formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
-                .withLocale(I18n.getCurrentLocale());
+        view.search().setFromDate(matchingDate).setToDate(matchingDate);
 
-        interact(() -> {
-            fromDate.getEditor().setText(formatter.format(matchingDate));
-            toDate.getEditor().setText(formatter.format(matchingDate));
-        });
-
-        assertTrue(table.getItems().stream().anyMatch(tx -> tx.getId().equals(matching.getId())));
-        assertFalse(table.getItems().stream().anyMatch(tx -> tx.getId().equals(valueDateMatching.getId())));
-        assertFalse(table.getItems().stream().anyMatch(tx -> tx.getId().equals(outsideRange.getId())));
+        assertTrue(view.table().transactionIds().contains(matching.getId()));
+        assertFalse(view.table().transactionIds().contains(valueDateMatching.getId()));
+        assertFalse(view.table().transactionIds().contains(outsideRange.getId()));
     }
 
     @Test
     void invalidDateBlocksFilteringAndMarksDateField() {
-        DatePicker fromDate = lookup("#fromDateFilter").query();
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        List<Long> visibleIds = table.getItems().stream().map(Transaction::getId).toList();
+        List<Long> visibleIds = view.table().transactionIds();
+        view.search().setFromDateText("not a date");
 
-        interact(() -> {
-            fromDate.getEditor().setText("not a date");
-        });
-
-        assertEquals(visibleIds, table.getItems().stream().map(Transaction::getId).toList());
-        assertTrue(fromDate.getEditor().getStyleClass().contains("invalid-date"));
+        assertEquals(visibleIds, view.table().transactionIds());
+        assertTrue(view.search().isFromDateInvalid());
     }
 
     @Test
     void reversedDateRangeMarksBothDateFieldsAndBlocksFiltering() {
-        DatePicker fromDate = lookup("#fromDateFilter").query();
-        DatePicker toDate = lookup("#toDateFilter").query();
-        DateTimeFormatter formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
-                .withLocale(I18n.getCurrentLocale());
+        view.search().setDateRange(LocalDate.of(2024, 3, 2), LocalDate.of(2024, 3, 1));
 
-        interact(() -> {
-            fromDate.getEditor().setText(formatter.format(LocalDate.of(2024, 3, 2)));
-            toDate.getEditor().setText(formatter.format(LocalDate.of(2024, 3, 1)));
-        });
-
-        assertTrue(fromDate.getEditor().getStyleClass().contains("invalid-date"));
-        assertTrue(toDate.getEditor().getStyleClass().contains("invalid-date"));
+        assertTrue(view.search().isFromDateInvalid());
+        assertTrue(view.search().isToDateInvalid());
     }
 
     @Test
     void changingFiltersImmediatelyUpdatesTransactionsAndClearResetsEveryFilter() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        Button categoryFilter = lookup("#categoryFilter").query();
-        TextField searchField = lookup("#searchField").query();
-        TextField minAmountField = lookup("#minAmountField").query();
-        interact(lookup("#toggleAdditionalFiltersButton").<Button>query()::fire);
+        view.search().expand();
         String categoryName = testCategory.getName();
-        Transaction matching = table.getItems().stream()
+        Transaction matching = view.table().items().stream()
                 .filter(transaction -> testCategoryTransaction.getId().equals(transaction.getId()))
                 .findFirst().orElseThrow();
 
-        selectCategoryForFilter(categoryFilter, categoryName);
-        assertEquals(List.of(matching.getId()), table.getItems().stream().map(Transaction::getId).toList());
+        view.search().selectCategory(categoryName);
+        assertEquals(List.of(matching.getId()), view.table().transactionIds());
 
-        interact(() -> searchField.setText("does-not-match"));
-        assertTrue(table.getItems().isEmpty());
+        view.search().search().setText("does-not-match");
+        assertTrue(view.table().items().isEmpty());
 
-        interact(() -> {
-            searchField.setText("");
-            minAmountField.setText("999");
-            lookup("#maxAmountField").<TextField>query().setText("0");
-            ComboBox<?> presets = lookup("#datePresetFilter").query();
-            int last7DaysIndex = presets.getItems().indexOf(presets.getItems().stream()
-                    .filter(preset -> preset.toString().equals("LAST_7_DAYS"))
-                    .findFirst().orElseThrow());
-            presets.getSelectionModel().select(last7DaysIndex);
-        });
-        assertTrue(table.getItems().isEmpty());
+        view.search().search().clearDirect();
+        view.search().setMinAmount(new BigDecimal("999"))
+                .setMaxAmount(BigDecimal.ZERO)
+                .setDatePreset("LAST_7_DAYS");
+        assertTrue(view.table().items().isEmpty());
 
-        interact(lookup("#toggleAdditionalFiltersButton").<Button>query()::fire);
-        assertTrue(lookup("#collapsedFilterSummary").query().isVisible());
-        interact(lookup("#clearFiltersButton").<Button>query()::fire);
+        view.search().collapse();
+        assertTrue(view.search().isCollapsedSummaryVisible());
+        view.search().clearAll();
 
-        assertTrue(table.getItems().stream().anyMatch(tx -> tx.getId().equals(matching.getId())));
-        assertEquals(I18n.get("filter.allCategories"), categoryFilter.getText());
-        assertEquals("", searchField.getText());
-        assertEquals("", minAmountField.getText());
-        assertEquals("", lookup("#maxAmountField").<TextField>query().getText());
-        interact(() -> assertEquals("ALL_TIME",
-                lookup("#datePresetFilter").<ComboBox<?>>query().getValue().toString()));
-        assertNull(lookup("#fromDateFilter").<DatePicker>query().getValue());
-        assertNull(lookup("#toDateFilter").<DatePicker>query().getValue());
-        assertEquals("", lookup("#collapsedFilterSummary").<TextField>query().getText());
-        assertFalse(lookup("#additionalFilters").query().isVisible());
-        assertFalse(lookup("#collapsedFilterSummary").query().isVisible());
-        assertTrue(lookup("#applyFiltersButton").tryQuery().isEmpty());
-        assertTrue(lookup("#clearFiltersButton").tryQuery().isPresent());
+        assertTrue(view.table().transactionIds().contains(matching.getId()));
+        assertEquals(I18n.get("filter.allCategories"), view.search().categoryFilterText());
+        assertEquals("", view.search().search().getText());
+        assertEquals("", view.search().minAmountText());
+        assertEquals("", view.search().maxAmountText());
+        assertEquals("ALL_TIME", view.search().datePreset());
+        assertNull(view.search().fromDate());
+        assertNull(view.search().toDate());
+        assertEquals("", view.search().collapsedSummaryText());
+        assertTrue(view.search().isCollapsed());
+        assertFalse(view.search().isCollapsedSummaryVisible());
+        assertFalse(view.search().hasApplyAction());
+        assertTrue(view.search().hasClearAction());
     }
 
     @Test
     void noCategoryOptionFiltersTransactionsWithoutCategory() throws Exception {
-        interact(lookup("#toggleAdditionalFiltersButton").<Button>query()::fire);
-        Button categoryFilter = lookup("#categoryFilter").query();
-        TableView<Transaction> table = lookup("#transactionTable").query();
         String noCategory = I18n.get("filter.noCategory");
 
-        selectCategoryForFilter(categoryFilter, noCategory);
+        view.search().expand().selectCategory(noCategory);
 
-        assertTrue(table.getItems().stream().allMatch(transaction -> transaction.getCategoryId() == null));
-        assertTrue(table.getItems().stream().anyMatch(transaction ->
+        assertTrue(view.table().items().stream().allMatch(transaction -> transaction.getCategoryId() == null));
+        assertTrue(view.table().items().stream().anyMatch(transaction ->
                 transaction.getId().equals(detailSparseTransaction.getId())));
-        assertFalse(table.getItems().stream().anyMatch(transaction ->
+        assertFalse(view.table().items().stream().anyMatch(transaction ->
                 transaction.getId().equals(testCategoryTransaction.getId())));
 
-        Stage stage = (Stage) table.getScene().getWindow();
-        Parent restoredView = applicationContext.getBean(ViewLoader.class).load("transactions");
-        interact(() -> stage.getScene().setRoot(restoredView));
-        Button restoredCategoryFilter = lookup("#categoryFilter").query();
-        TableView<Transaction> restoredTable = lookup("#transactionTable").query();
-        assertEquals(noCategory, restoredCategoryFilter.getText());
-        assertTrue(restoredTable.getItems().stream().allMatch(transaction -> transaction.getCategoryId() == null));
+        view = view.refresh();
+        assertEquals(noCategory, view.search().categoryFilterText());
+        assertTrue(view.table().items().stream().allMatch(transaction -> transaction.getCategoryId() == null));
     }
 
     @Test
@@ -727,33 +506,25 @@ class TransactionsControllerTest extends AbstractUITest {
         Transaction unassigned = applicationContext.getBean(TransactionService.class).createTransaction(
                 Transaction.builder().originalPayee("no-label-" + suffix).bookingDate(LocalDate.now()).build());
 
-        interact(lookup("#toggleAdditionalFiltersButton").<Button>query()::fire);
-        Button labelFilter = lookup("#labelFilterButton").query();
-        TableView<Transaction> table = lookup("#transactionTable").query();
+        var filters = view.search().expand();
+        filters.openLabelPicker();
+        assertEquals(I18n.get("filter.noLabelSet"), filters.picker().optionTexts().getFirst());
+        filters.picker().setOptionChecked(assignedLabel.getName(), true).save();
+        assertEquals(List.of(assigned.getId()), view.table().transactionIds());
 
-        interact(labelFilter::fire);
-        waitForPicker();
-        assertEquals(I18n.get("filter.noLabelSet"), pickerOptionTextAt(0));
-        selectLabelInPicker(assignedLabel.getName());
-        saveLabelSelection();
-        assertEquals(List.of(assigned.getId()), table.getItems().stream().map(Transaction::getId).toList());
+        filters.openLabelPicker();
+        filters.picker().setOptionChecked(I18n.get("filter.noLabelSet"), true).save();
 
-        selectLabelForFilter(labelFilter, I18n.get("filter.noLabelSet"));
-
-        assertTrue(table.getItems().stream().allMatch(transaction ->
+        assertTrue(view.table().items().stream().allMatch(transaction ->
                 transaction.getLabelIds() == null || transaction.getLabelIds().isEmpty()));
-        assertTrue(table.getItems().stream().anyMatch(transaction ->
+        assertTrue(view.table().items().stream().anyMatch(transaction ->
                 transaction.getId().equals(unassigned.getId())));
-        assertFalse(table.getItems().stream().anyMatch(transaction ->
+        assertFalse(view.table().items().stream().anyMatch(transaction ->
                 transaction.getId().equals(assigned.getId())));
 
-        Stage stage = (Stage) table.getScene().getWindow();
-        Parent restoredView = applicationContext.getBean(ViewLoader.class).load("transactions");
-        interact(() -> stage.getScene().setRoot(restoredView));
-        Button restoredLabelFilter = lookup("#labelFilterButton").query();
-        TableView<Transaction> restoredTable = lookup("#transactionTable").query();
-        assertTrue(restoredLabelFilter.getAccessibleText().contains(I18n.get("filter.noLabelSet")));
-        assertTrue(restoredTable.getItems().stream().allMatch(transaction ->
+        view = view.refresh();
+        assertTrue(view.search().labelFilterAccessibleText().contains(I18n.get("filter.noLabelSet")));
+        assertTrue(view.table().items().stream().allMatch(transaction ->
                 transaction.getLabelIds() == null || transaction.getLabelIds().isEmpty()));
     }
 
@@ -773,50 +544,28 @@ class TransactionsControllerTest extends AbstractUITest {
                         .bookingDate(LocalDate.now())
                         .labelIds(Set.of(urgent.getId())).build());
 
-        interact(lookup("#toggleAdditionalFiltersButton").<Button>query()::fire);
-        Button labelFilter = lookup("#labelFilterButton").query();
-        interact(labelFilter::fire);
-        waitForPicker();
-        selectLabelInPicker(urgent.getName());
-        selectLabelInPicker(travel.getName());
-        saveLabelSelection();
+        view.search().expand().selectLabels(Set.of(urgent.getName(), travel.getName()));
 
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        assertEquals(List.of(matching.getId()), table.getItems().stream().map(Transaction::getId).toList());
-        assertFalse(table.getItems().stream().anyMatch(transaction -> transaction.getId().equals(partialMatch.getId())));
-        assertEquals(Set.of(urgent.getName(), travel.getName()), labelFilter.lookupAll(".label-chip").stream()
-                .filter(Labeled.class::isInstance)
-                .map(Labeled.class::cast)
-                .map(Labeled::getText)
-                .collect(Collectors.toSet()));
+        assertEquals(List.of(matching.getId()), view.table().transactionIds());
+        assertFalse(view.table().transactionIds().contains(partialMatch.getId()));
+        assertEquals(Set.of(urgent.getName(), travel.getName()), Set.copyOf(view.search().selectedLabelNames()));
 
-        Stage stage = (Stage) table.getScene().getWindow();
-        Parent restoredView = applicationContext.getBean(ViewLoader.class).load("transactions");
-        interact(() -> stage.getScene().setRoot(restoredView));
-        labelFilter = lookup("#labelFilterButton").query();
-        assertEquals(Set.of(urgent.getName(), travel.getName()), labelFilter.lookupAll(".label-chip").stream()
-                .filter(Labeled.class::isInstance)
-                .map(Labeled.class::cast)
-                .map(Labeled::getText)
-                .collect(Collectors.toSet()));
-        table = lookup("#transactionTable").query();
-        assertEquals(List.of(matching.getId()), table.getItems().stream().map(Transaction::getId).toList());
+        view = view.refresh();
+        assertEquals(Set.of(urgent.getName(), travel.getName()), Set.copyOf(view.search().selectedLabelNames()));
+        assertEquals(List.of(matching.getId()), view.table().transactionIds());
 
-        interact(lookup("#toggleAdditionalFiltersButton").<Button>query()::fire);
-        TextField summary = lookup("#collapsedFilterSummary").query();
-        assertTrue(summary.isVisible());
-        assertTrue(summary.getText().contains(urgent.getName()));
-        assertTrue(summary.getText().contains(travel.getName()));
+        view.search().collapse();
+        assertTrue(view.search().isCollapsedSummaryVisible());
+        assertTrue(view.search().collapsedSummaryText().contains(urgent.getName()));
+        assertTrue(view.search().collapsedSummaryText().contains(travel.getName()));
 
-        interact(lookup("#clearFiltersButton").<Button>query()::fire);
-        assertTrue(table.getItems().stream().anyMatch(transaction -> transaction.getId().equals(partialMatch.getId())));
-        assertTrue(labelFilter.lookupAll(".label-chip").isEmpty());
+        view.search().clearAll();
+        assertTrue(view.table().transactionIds().contains(partialMatch.getId()));
+        assertTrue(view.search().selectedLabelNames().isEmpty());
     }
 
     @Test
     void searchFieldMatchesCategoryLabelAmountAndDisplayedDate() {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        TextField searchField = lookup("#searchField").query();
         Label label = applicationContext.getBean(LabelService.class)
                 .getLabel(testCategoryTransaction.getLabelIds().iterator().next()).orElseThrow();
         String displayedDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
@@ -826,64 +575,61 @@ class TransactionsControllerTest extends AbstractUITest {
                 testCategoryTransaction.getAmount().doubleValue());
 
         for (String searchText : List.of(testCategory.getName(), label.getName(), displayedAmount, displayedDate)) {
-            interact(() -> searchField.setText(searchText));
-            assertTrue(table.getItems().stream()
-                    .anyMatch(transaction -> transaction.getId().equals(testCategoryTransaction.getId())),
+            view.search().search().setText(searchText);
+            assertTrue(view.table().transactionIds().contains(testCategoryTransaction.getId()),
                     "search should match: " + searchText);
         }
     }
 
     @Test
     void transactionWorkspaceHeadlineTracksFilteredCountAndAmountTotal() {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        TextField searchField = lookup("#searchField").query();
         String displayedAmount = String.format(I18n.getCurrentLocale(), "%,.2f EUR",
                 testCategoryTransaction.getAmount());
 
-        interact(() -> searchField.setText(testCategory.getName()));
+        view.search().search().setText(testCategory.getName());
         WaitForAsyncUtils.waitForFxEvents();
 
         assertEquals(List.of(testCategoryTransaction.getId()),
-                table.getItems().stream().map(Transaction::getId).toList());
-        assertEquals(I18n.get("transactionWorkspace.count.one", 1),
-                lookup("#transactionCountValue").queryLabeled().getText());
-        assertEquals(displayedAmount, lookup("#transactionTotalAmount").queryLabeled().getText());
+                view.table().transactionIds());
+        assertEquals(I18n.get("transactionWorkspace.count.one", 1), view.table().countText());
+        assertEquals(displayedAmount, view.table().totalText());
 
-        interact(() -> searchField.setText("no transaction matches this"));
+        view.search().search().setText("no transaction matches this");
 
-        assertTrue(table.getItems().isEmpty());
-        assertEquals(I18n.get("transactionWorkspace.count.many", 0),
-                lookup("#transactionCountValue").queryLabeled().getText());
+        assertTrue(view.table().items().isEmpty());
+        assertEquals(I18n.get("transactionWorkspace.count.many", 0), view.table().countText());
         assertEquals(String.format(I18n.getCurrentLocale(), "%,.2f EUR", BigDecimal.ZERO),
-                lookup("#transactionTotalAmount").queryLabeled().getText());
+                view.table().totalText());
     }
 
     @Test
     void categoryActionOpensSearchablePicker() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
+        var table = view.table();
         int rowIndex = indexOfTransactionWithCategory(table);
-        Transaction selected = table.getItems().get(rowIndex);
-        openPickerFromContextMenu(table, rowIndex, 0);
+        Transaction selected = table.itemAt(rowIndex);
+        table.rightClickRow(rowIndex).fireRowContextMenuAction(rowIndex, I18n.get("contextMenu.setCategory"));
+        var picker = table.picker();
+        picker.waitUntilOpen();
 
-        assertNotNull(lookup("#pickerSearch").query());
         assertTrue(lookup("#pickerClear").<Button>query().isVisible());
-        assertEquals(selected.getCategoryId(), lookup("#pickerList").<javafx.scene.control.ListView<Category>>query()
-                .getSelectionModel().getSelectedItem().getId());
-        fireEnterOnPicker();
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> lookup("#pickerSearch").tryQuery().isEmpty());
+        Category selectedCategory = applicationContext.getBean(CategoryService.class)
+                .getCategory(selected.getCategoryId()).orElseThrow();
+        assertEquals(selectedCategory.getName(), picker.selectedOptionText());
+        picker.pressKeyOnSearch(KeyCode.ENTER).waitUntilClosed();
     }
 
     @Test
     void labelsActionOpensSearchablePickerWithCurrentLabels() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
+        var table = view.table();
         int selectedIndex = indexOfTransactionWithLabels(table);
-        Transaction selected = table.getItems().get(selectedIndex);
+        Transaction selected = table.itemAt(selectedIndex);
         org.fintrax.model.Label label = applicationContext.getBean(LabelService.class)
                 .getLabel(selected.getLabelIds().iterator().next()).orElseThrow();
-        openPickerFromContextMenu(table, selectedIndex, 1);
+        table.rightClickRow(selectedIndex).fireRowContextMenuAction(
+                selectedIndex, I18n.get("contextMenu.setLabels"));
+        var picker = table.picker();
+        picker.waitUntilOpen();
 
-        assertNotNull(lookup("#pickerSearch").query());
         Button selectButton = lookup("#pickerSave").query();
         Button deselectAllButton = lookup("#pickerDeselectAll").query();
         assertEquals(I18n.get("picker.select"), selectButton.getText());
@@ -891,22 +637,11 @@ class TransactionsControllerTest extends AbstractUITest {
         assertFalse(deselectAllButton.isDisabled());
         interact(deselectAllButton::fire);
         assertTrue(deselectAllButton.isDisabled());
-        selectLabelInPicker(label.getName());
+        picker.setSearchText(label.getName()).waitForOptions().setOptionChecked(label.getName(), true);
         assertFalse(deselectAllButton.isDisabled());
-        javafx.scene.control.ListView<org.fintrax.model.Label> options = lookup("#pickerList").query();
-        javafx.scene.control.ListCell<org.fintrax.model.Label> optionCell = options.lookupAll(".list-cell").stream()
-                .filter(javafx.scene.control.ListCell.class::isInstance)
-                .map(node -> (javafx.scene.control.ListCell<org.fintrax.model.Label>) node)
-                .filter(cell -> !cell.isEmpty() && label.getId().equals(cell.getItem().getId()))
-                .findFirst()
-                .orElseThrow();
-        HBox optionContent = (HBox) optionCell.getGraphic();
-        javafx.scene.control.CheckBox optionCheckBox =
-                (javafx.scene.control.CheckBox) optionContent.getChildren().getFirst();
-        assertTrue(optionCheckBox.isSelected());
-        assertEquals(label.getName(), ((javafx.scene.control.Label)
-                optionContent.getChildren().get(1)).getText());
-        press(KeyCode.ESCAPE);
+        assertTrue(picker.isOptionChecked(label.getName()));
+        assertTrue(picker.optionTexts().contains(label.getName()));
+        picker.pressKeyOnSearch(KeyCode.ESCAPE).waitUntilClosed();
     }
 
     @Test
@@ -920,23 +655,18 @@ class TransactionsControllerTest extends AbstractUITest {
         Transaction unlabeled = applicationContext.getBean(TransactionService.class).createTransaction(
                 Transaction.builder().originalPayee("unlabeled-" + suffix).bookingDate(LocalDate.now()).build());
 
-        interact(lookup("#toggleAdditionalFiltersButton").<Button>query()::fire);
-        Button labelFilter = lookup("#labelFilterButton").query();
-        selectLabelForFilter(labelFilter, onlyLabel.getName());
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        assertEquals(List.of(labeled.getId()), table.getItems().stream().map(Transaction::getId).toList());
+        view.search().expand().selectLabels(Set.of(onlyLabel.getName()));
+        assertEquals(List.of(labeled.getId()), view.table().transactionIds());
 
-        selectLabelForFilter(labelFilter, onlyLabel.getName());
+        view.search().openLabelPicker().picker().setOptionChecked(onlyLabel.getName(), false).save();
 
-        assertTrue(table.getItems().stream().anyMatch(transaction -> transaction.getId().equals(unlabeled.getId())));
-        assertTrue(labelFilter.lookupAll(".label-chip").isEmpty());
+        assertTrue(view.table().transactionIds().contains(unlabeled.getId()));
+        assertTrue(view.search().selectedLabelNames().isEmpty());
     }
 
     @Test
     void transactionTableAllowsMultipleSelection() {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-
-        assertEquals(SelectionMode.MULTIPLE, table.getSelectionModel().getSelectionMode());
+        assertEquals(SelectionMode.MULTIPLE, view.table().selectionMode());
     }
 
     @Test
@@ -995,8 +725,7 @@ class TransactionsControllerTest extends AbstractUITest {
                     applicationContext.getBean(SettingsService.class)
                             .getSettingValue("transaction.columns.sort"));
 
-            Parent restoredView = applicationContext.getBean(ViewLoader.class).load("transactions");
-            interact(() -> stage.getScene().setRoot(restoredView));
+            view = view.refresh();
             TableView<Transaction> restoredTable = lookup("#transactionTable").query();
             assertTrue(restoredTable.getItems().size() > 1);
             List<Transaction> displayedRows = List.copyOf(restoredTable.getItems());
@@ -1050,30 +779,17 @@ class TransactionsControllerTest extends AbstractUITest {
 
     @Test
     void bulkCategoryEditKeepsAllSelectedTransactionsSelected() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        interact(() -> {
-            table.getSelectionModel().clearSelection();
-            table.getSelectionModel().select(0);
-            table.getSelectionModel().select(1);
-        });
-        List<Long> selectedIds = table.getSelectionModel().getSelectedItems().stream()
-                .map(Transaction::getId)
-                .toList();
+        var table = view.table();
+        table.clearSelection().selectRows(0, 1);
+        List<Long> selectedIds = table.selectedTransactionIds();
 
-        rightClickOn(cellForRow(table, 0));
-        assertEquals(List.of(0, 1), table.getSelectionModel().getSelectedIndices().stream().sorted().toList());
-        Platform.runLater(() -> rowFor(table, 0).getContextMenu().getItems().get(0).fire());
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> lookup("#pickerSearch").tryQuery().isPresent());
-        assertNotNull(lookup("#pickerSearch").query());
-        javafx.scene.control.ListView<Category> categoryList = lookup("#pickerList").query();
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> !categoryList.getItems().isEmpty());
-        interact(() -> categoryList.getSelectionModel().select(0));
-        fireEnterOnPicker();
+        table.rightClickRow(0);
+        assertEquals(List.of(0, 1), table.selectedRowIndices().stream().sorted().toList());
+        table.fireRowContextMenuAction(0, I18n.get("contextMenu.setCategory"));
+        var picker = table.picker();
+        picker.waitUntilOpen().waitForOptions().pressKeyOnSearch(KeyCode.ENTER).waitUntilClosed();
 
-        assertEquals(selectedIds, table.getSelectionModel().getSelectedItems().stream()
-                .map(Transaction::getId)
-                .toList());
+        assertEquals(selectedIds, table.selectedTransactionIds());
     }
 
     @Test
@@ -1093,110 +809,64 @@ class TransactionsControllerTest extends AbstractUITest {
 
     @Test
     void assignmentDropdownButtonsToggleCategoryAndLabelPickers() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        TableColumn<?, ?> categoryColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.category").equals(column.getText()))
-                .findFirst().orElseThrow();
-        Transaction categoryTransaction = table.getItems().get(indexOfTransactionWithCategory(table));
-        TableCell<?, ?> categoryCell = transactionCell(table, categoryColumn, categoryTransaction);
-        Button categoryButton = (Button) categoryCell.lookup(".assignment-picker-button");
-        interact(categoryButton::fire);
-        waitForPicker();
-        assertTrue(lookup("#searchableDropdownPicker").tryQuery().isPresent());
-        interact(categoryButton::fire);
-        waitForPickerToClose();
-        assertTrue(lookup("#pickerSearch").tryQuery().isEmpty());
+        var table = view.table();
+        Transaction categoryTransaction = table.items().stream()
+                .filter(transaction -> transaction.getCategoryId() != null).findFirst().orElseThrow();
+        table.openAssignmentCellPicker(categoryTransaction, I18n.get("col.category"));
+        assertTrue(table.picker().isOpen());
+        table.closeAssignmentCellPicker(categoryTransaction, I18n.get("col.category"));
+        assertFalse(table.picker().isOpen());
 
-        TableColumn<?, ?> labelsColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.labels").equals(column.getText()))
+        Transaction labeledTransaction = table.items().stream()
+                .filter(transaction -> transaction.getLabelIds() != null && !transaction.getLabelIds().isEmpty())
                 .findFirst().orElseThrow();
-        Transaction labeledTransaction = table.getItems().get(indexOfTransactionWithLabels(table));
-        TableCell<?, ?> labelsCell = transactionCell(table, labelsColumn, labeledTransaction);
-        Button labelsButton = (Button) labelsCell.lookup(".assignment-picker-button");
-        interact(labelsButton::fire);
-        waitForPicker();
-        assertTrue(lookup("#searchableDropdownPicker").tryQuery().isPresent());
-        interact(labelsButton::fire);
-        waitForPickerToClose();
-        assertTrue(lookup("#pickerSearch").tryQuery().isEmpty());
+        table.openAssignmentCellPicker(labeledTransaction, I18n.get("col.labels"));
+        assertTrue(table.picker().isOpen());
+        table.closeAssignmentCellPicker(labeledTransaction, I18n.get("col.labels"));
+        assertFalse(table.picker().isOpen());
     }
 
     @Test
     void bulkLabelEditKeepsAllSelectedTransactionsSelected() throws TimeoutException {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        interact(() -> {
-            table.getSelectionModel().clearSelection();
-            table.getSelectionModel().select(0);
-            table.getSelectionModel().select(1);
-        });
-        List<Long> selectedIds = table.getSelectionModel().getSelectedItems().stream()
-                .map(Transaction::getId)
-                .toList();
+        var table = view.table();
+        table.clearSelection().selectRows(0, 1);
+        List<Long> selectedIds = table.selectedTransactionIds();
 
-        rightClickOn(cellForRow(table, 0));
-        assertEquals(List.of(0, 1), table.getSelectionModel().getSelectedIndices().stream().sorted().toList());
-        MenuItem setLabelsItem = rowFor(table, 0).getContextMenu().getItems().stream()
-                .filter(item -> I18n.get("contextMenu.setLabels").equals(item.getText()))
-                .findFirst()
-                .orElseThrow();
-        Platform.runLater(setLabelsItem::fire);
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> lookup("#pickerSave").tryQuery().isPresent());
-        assertNotNull(lookup("#pickerSearch").query());
-        saveLabelSelection();
+        table.rightClickRow(0);
+        assertEquals(List.of(0, 1), table.selectedRowIndices().stream().sorted().toList());
+        table.fireRowContextMenuAction(0, I18n.get("contextMenu.setLabels"));
+        table.picker().waitUntilOpen().save().waitUntilClosed();
 
-        assertEquals(selectedIds, table.getSelectionModel().getSelectedItems().stream()
-                .map(Transaction::getId)
-                .toList());
+        assertEquals(selectedIds, table.selectedTransactionIds());
     }
 
     @Test
     void rightClickingSelectedRowKeepsMultipleSelection() {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        interact(() -> {
-            table.getSelectionModel().clearSelection();
-            table.getSelectionModel().select(0);
-            table.getSelectionModel().select(1);
-        });
+        var table = view.table();
+        table.clearSelection().selectRows(0, 1).rightClickRow(0);
 
-        rightClickOn(cellForRow(table, 0));
-
-        assertEquals(List.of(0, 1), table.getSelectionModel().getSelectedIndices().stream().sorted().toList());
+        assertEquals(List.of(0, 1), table.selectedRowIndices().stream().sorted().toList());
         press(KeyCode.ESCAPE);
     }
 
     @Test
     void rightClickingUnselectedRowSelectsOnlyThatRow() {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        interact(() -> {
-            table.getSelectionModel().clearSelection();
-            table.getSelectionModel().select(0);
-            table.getSelectionModel().select(1);
-        });
-        TableRow<Transaction> row = rowFor(table, 2);
-        interact(() -> Event.fireEvent(row, new MouseEvent(MouseEvent.MOUSE_PRESSED,
-                0, 0, 0, 0, MouseButton.SECONDARY, 1,
-                false, false, false, false,
-                false, false, true, true, false, true,
-                new PickResult(row, 0, 0))));
+        var table = view.table();
+        table.clearSelection().selectRows(0, 1).rightClickRow(2);
 
-        assertEquals(List.of(2), table.getSelectionModel().getSelectedIndices().stream().sorted().toList());
+        assertEquals(List.of(2), table.selectedRowIndices().stream().sorted().toList());
         press(KeyCode.ESCAPE);
     }
 
     @Test
     void transactionRowContextMenuContainsCategoryAndLabelActions() {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        TableRow<Transaction> row = rowFor(table, 0);
-        ContextMenu contextMenu = row.getContextMenu();
-
-        assertNotNull(contextMenu);
+        var table = view.table();
+        assertNotNull(table.rowContextMenu(0));
         assertEquals(List.of(
                         I18n.get("contextMenu.setCategory"),
                         I18n.get("contextMenu.setLabels"),
                         I18n.get("contextMenu.createRule")),
-                contextMenu.getItems().stream().map(MenuItem::getText).toList());
-        assertTrue(contextMenu.getItems().stream().allMatch(item -> item.getOnAction() != null));
+                table.rowContextMenuItems(0));
     }
 
     @Test
@@ -1435,40 +1105,36 @@ class TransactionsControllerTest extends AbstractUITest {
     @Test
     void detailPanelShowsTransactionProperties() {
         showTransactionDetail(testCategoryTransaction);
-        TitledPane additionalInformationPane = lookup("#additionalInformationPane").query();
-        assertFalse(additionalInformationPane.isExpanded());
-        interact(() -> additionalInformationPane.setExpanded(true));
+        assertFalse(view.details().isAdditionalInformationExpanded());
+        view.details().setAdditionalInformationExpanded(true);
         DateTimeFormatter dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
                 .withLocale(I18n.getCurrentLocale());
-        assertEquals("Detail test bank (DE89****3000)", detailText("#accountValue"));
-        assertEquals(LocalDate.now().format(dateFormatter), detailText("#bookingDateValue"));
-        assertEquals(LocalDate.now().plusDays(1).format(dateFormatter), detailText("#valueDateValue"));
-        assertEquals("Cell popup test", detailText("#originalPayeeValue"));
-        assertEquals(testCategoryTransaction.getPurpose(), detailText("#purposeValue"));
+        assertEquals("Detail test bank (DE89****3000)", view.details().account());
+        assertEquals(LocalDate.now().format(dateFormatter), view.details().bookingDate());
+        assertEquals(LocalDate.now().plusDays(1).format(dateFormatter), view.details().valueDate());
+        assertEquals("Cell popup test", view.details().originalPayee());
+        assertEquals(testCategoryTransaction.getPurpose(), view.details().purpose());
         assertEquals(String.format(I18n.getCurrentLocale(), "%,.2f EUR", new BigDecimal("123.45")),
-                detailText("#amountValue"));
+                view.details().amount());
         assertEquals(String.format(I18n.getCurrentLocale(), "%,.2f EUR", new BigDecimal("678.90")),
-                detailText("#balanceValue"));
-        assertEquals(testCategory.getName(), detailText("#categoryValue"));
+                view.details().balance());
+        assertEquals(testCategory.getName(), view.details().category());
         org.fintrax.model.Label testLabel = applicationContext.getBean(LabelService.class)
                 .getLabel(testCategoryTransaction.getLabelIds().iterator().next()).orElseThrow();
-        FlowPane labelsValue = lookup("#labelsValue").query();
-        assertEquals(testLabel.getName(), ((javafx.scene.control.Label)
-                labelsValue.getChildren().getFirst()).getText());
-        assertEquals("Test transaction note", detailText("#noteValue"));
-        assertEquals("SEPA transfer", detailText("#transactionTypeValue"));
-        assertEquals(I18n.get("detail.status.pending"), detailText("#bookingStatusValue"));
+        assertEquals(List.of(testLabel.getName()), view.details().labelNames());
+        assertEquals("Test transaction note", view.details().note());
+        assertEquals("SEPA transfer", view.details().transactionType());
+        assertEquals(I18n.get("detail.status.pending"), view.details().bookingStatus());
         assertEquals(I18n.get("detail.bookingStatus"), detailText("#bookingStatusKey"));
-        assertTrue(lookup("#bookingStatusValue").<javafx.scene.control.Label>query()
-                .getStyleClass().contains("pending"));
+        assertTrue(view.details().isPending());
         assertTrue(lookup("#originalPayeeKey").<javafx.scene.control.Label>query().isWrapText());
-        assertEquals("E2E-123", detailText("#endToEndIdValue"));
-        assertEquals("MANDATE-123", detailText("#mandateIdValue"));
-        assertEquals("CREDITOR-123", detailText("#creditorIdValue"));
-        assertEquals("CUSTOMER-123", detailText("#customerReferenceValue"));
-        assertEquals("PRIMANOTA-123", detailText("#primanotaValue"));
-        assertEquals("166", detailText("#gvCodeValue"));
-        assertEquals("Display popup test", detailText("#payeeValue"));
+        assertEquals("E2E-123", view.details().endToEndId());
+        assertEquals("MANDATE-123", view.details().mandateId());
+        assertEquals("CREDITOR-123", view.details().creditorId());
+        assertEquals("CUSTOMER-123", view.details().customerReference());
+        assertEquals("PRIMANOTA-123", view.details().primanota());
+        assertEquals("166", view.details().gvCode());
+        assertEquals("Display popup test", view.details().payee());
     }
 
     @Test
@@ -1552,10 +1218,9 @@ class TransactionsControllerTest extends AbstractUITest {
     }
 
     private void showTransactionDetail(Transaction transaction) {
-        TableView<Transaction> table = lookup("#transactionTable").query();
-        int row = table.getItems().stream().map(Transaction::getId).toList().indexOf(transaction.getId());
+        int row = view.table().indexOf(transaction);
         if (row < 0) throw new AssertionError("Expected transaction to be visible in the table");
-        interact(() -> table.getSelectionModel().clearAndSelect(row));
+        view.table().clearSelection().selectRow(row);
         interact(lookup("#detailToggleButton").<Button>query()::fire);
     }
 
@@ -1651,43 +1316,6 @@ class TransactionsControllerTest extends AbstractUITest {
         });
     }
 
-    private void selectLabelInPicker(String name) throws TimeoutException {
-        TextField search = lookup("#pickerSearch").query();
-        ListView<?> options = lookup("#pickerList").query();
-        interact(() -> search.setText(name));
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> options.getItems().size() == 1);
-        interact(() -> Event.fireEvent(options, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.SPACE,
-                false, false, false, false)));
-    }
-
-    private void selectLabelForFilter(Button labelFilter, String name) throws TimeoutException {
-        interact(labelFilter::fire);
-        waitForPicker();
-        selectLabelInPicker(name);
-        saveLabelSelection();
-    }
-
-    private void selectCategoryForFilter(Button categoryFilter, String name) throws TimeoutException {
-        interact(categoryFilter::fire);
-        waitForPicker();
-        TextField search = lookup("#pickerSearch").query();
-        ListView<?> options = lookup("#pickerList").query();
-        interact(() -> search.setText(name));
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> options.getItems().size() == 1);
-        fireEnterOnPicker();
-    }
-
-    private String pickerOptionTextAt(int index) {
-        ListCell<?> cell = lookup("#pickerList").<ListView<?>>query().lookupAll(".list-cell").stream()
-                .filter(ListCell.class::isInstance)
-                .map(node -> (ListCell<?>) node)
-                .filter(candidate -> !candidate.isEmpty() && candidate.getIndex() == index)
-                .findFirst()
-                .orElseThrow();
-        HBox option = (HBox) cell.getGraphic();
-        return ((Labeled) option.getChildren().get(1)).getText();
-    }
-
     private int indexOfTransactionWithCategory(TableView<Transaction> table) {
         for (int index = 0; index < table.getItems().size(); index++) {
             if (table.getItems().get(index).getCategoryId() != null) return index;
@@ -1695,16 +1323,19 @@ class TransactionsControllerTest extends AbstractUITest {
         throw new AssertionError("Expected transaction with category");
     }
 
-    private int indexOfTransactionWithLabels(TableView<Transaction> table) {
-        for (int index = 0; index < table.getItems().size(); index++) {
-            Set<Long> labelIds = table.getItems().get(index).getLabelIds();
+    private int indexOfTransactionWithCategory(TransactionTablePOM table) {
+        for (int index = 0; index < table.rowCount(); index++) {
+            if (table.itemAt(index).getCategoryId() != null) return index;
+        }
+        throw new AssertionError("Expected transaction with category");
+    }
+
+    private int indexOfTransactionWithLabels(TransactionTablePOM table) {
+        for (int index = 0; index < table.rowCount(); index++) {
+            Set<Long> labelIds = table.itemAt(index).getLabelIds();
             if (labelIds != null && !labelIds.isEmpty()) return index;
         }
         throw new AssertionError("Expected transaction with labels");
-    }
-
-    private void saveLabelSelection() {
-        interact(lookup("#pickerSave").<Button>query()::fire);
     }
 
     private Node tableColumnHeader(TableView<?> table, String title) {

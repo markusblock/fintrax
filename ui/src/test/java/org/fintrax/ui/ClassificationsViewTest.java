@@ -90,8 +90,7 @@ class ClassificationsViewTest extends AbstractUITest {
     public void start(Stage stage) throws Exception {
         loadView(stage, "classifications");
         view = new ClassificationsViewPOM(initialRoot(), viewReloader());
-        stage.setScene(createTestScene(initialRoot()));
-        stage.show();
+        createTestScene(stage, initialRoot());
         useAllTimeDatePreset(initialRoot());
     }
 
