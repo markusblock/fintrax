@@ -62,7 +62,12 @@ public class ClassificationsViewPOM extends ViewPOM {
         } catch (IOException e) {
             throw new IllegalStateException("Failed to reload classifications view", e);
         }
-        interact(() -> scene.setRoot(reloaded));
+        interact(() -> {
+            scene.setRoot(reloaded);
+            // Controls create their skins lazily during CSS processing; scoped lookup
+            // must resolve controls nested in skins (e.g. SplitPane items) immediately.
+            reloaded.applyCss();
+        });
         return new ClassificationsViewPOM(reloaded, reloader);
     }
 }
