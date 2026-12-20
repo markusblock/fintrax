@@ -14,7 +14,7 @@ import javafx.scene.control.TextField;
 
 /**
  * Subclass of {@link AbstractPOM} that adds scoped element lookup against a loaded
- * JavaFX root. Screen and region POMs extend this class (not {@code AbstractPOM}
+ * JavaFX root. View and region POMs extend this class (not {@code AbstractPOM}
  * directly), giving each its own fx:id-scoped method namespace without polluting
  * control POM classes like {@code TreeViewPOM}.
  */

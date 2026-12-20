@@ -3,7 +3,7 @@ package org.fintrax.uitest.pom;
 import javafx.scene.Parent;
 
 /**
- * Screen POM for the transactions view ({@code transactions.fxml}). The view hosts
+ * View POM for the transactions view ({@code transactions.fxml}). The view hosts
  * the shared transaction workspace (headline, filter panel, transaction table),
  * so this POM composes reusable control POMs scoped to the view root.
  */
