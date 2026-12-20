@@ -74,6 +74,16 @@ public class FilterPanelPOM extends ViewPOM {
         return !isExpanded();
     }
 
+    /** Returns whether the main transaction search field is visible. */
+    public boolean isSearchVisible() {
+        return read(() -> textField("#searchField").isVisible());
+    }
+
+    /** Returns whether the date preset selector is visible. */
+    public boolean isDatePresetVisible() {
+        return read(() -> comboBox("#datePresetFilter").isVisible());
+    }
+
     /** Returns the collapsed filter summary text. */
     public String collapsedSummaryText() {
         return read(() -> typed("#collapsedFilterSummary", TextField.class).getText());

@@ -379,6 +379,15 @@ public class TransactionTablePOM extends ViewPOM {
         return this;
     }
 
+    /** Closes an assignment picker by toggling the same cell dropdown button. */
+    public TransactionTablePOM closeAssignmentCellPicker(Transaction transaction, String columnTitle) {
+        HBox control = assignmentControl(transaction, columnTitle);
+        Button button = read(() -> (Button) control.getChildren().get(1));
+        interact(button::fire);
+        picker().waitUntilClosed();
+        return this;
+    }
+
     /** Returns label chip names displayed in a labels assignment cell. */
     public List<String> labelCellChipNames(Transaction transaction, String columnTitle) {
         HBox control = assignmentControl(transaction, columnTitle);
