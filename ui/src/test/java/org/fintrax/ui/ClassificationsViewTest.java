@@ -88,9 +88,7 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Override
     public void start(Stage stage) throws Exception {
-        loadView(stage, "classifications");
-        view = new ClassificationsViewPOM(initialRoot(), viewReloader());
-        createTestScene(stage, initialRoot());
+        view = showView(stage, "classifications", ClassificationsViewPOM::new);
         useAllTimeDatePreset(initialRoot());
     }
 

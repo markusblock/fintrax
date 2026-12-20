@@ -139,9 +139,7 @@ class TransactionsViewTest extends AbstractUITest {
         }
         applicationContext.getBean(NewTransactionState.class).markNew(List.of(testCategoryTransaction.getId()));
 
-        loadView(stage, "transactions");
-        view = new TransactionViewPOM(initialRoot(), viewReloader());
-        createTestScene(stage, initialRoot());
+        view = showView(stage, "transactions", TransactionViewPOM::new);
     }
 
     @Test

@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.Map;
+import java.util.function.BiFunction;
 
 @Getter(AccessLevel.PROTECTED)
 @Accessors(fluent = true)
@@ -82,6 +83,14 @@ public abstract class AbstractUITest extends ApplicationTest {
         this.viewLoader = applicationContext.getBean(ViewLoader.class);
         this.viewReloader = () -> viewLoader().load(viewName);
         this.initialRoot = viewReloader().load();
+    }
+
+    protected <T> T showView(Stage stage, String viewName,
+                             BiFunction<Parent, ViewReloader, T> pomFactory) throws IOException {
+        loadView(stage, viewName);
+        T view = pomFactory.apply(initialRoot(), viewReloader());
+        createTestScene(stage, initialRoot());
+        return view;
     }
 
     protected Scene createTestScene(Parent root) {
