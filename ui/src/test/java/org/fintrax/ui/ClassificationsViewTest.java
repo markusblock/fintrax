@@ -6,22 +6,15 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckMenuItem;
-import javafx.scene.control.ColorPicker;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
-import javafx.scene.control.MenuButton;
-import javafx.scene.control.MenuItem;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
-import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -60,7 +53,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClassificationsViewTest extends AbstractUITest {
@@ -237,7 +230,7 @@ class ClassificationsViewTest extends AbstractUITest {
     }
 
     @Test
-    void categoryEditorMovesCategoryToSelectedParentAndOffersTopLevel() throws Exception {
+    void categoryEditorMovesCategoryToSelectedParentAndOffersTopLevel() {
         Category oldParent = testData.categoryA;
         Category newParent = testData.categoryB;
         Category category = testData.categoryC;
@@ -245,28 +238,20 @@ class ClassificationsViewTest extends AbstractUITest {
         Category child = createCategory("Child " + testData.prefix, category.getId(), null);
         try {
             reloadClassificationsView();
-            TreeView<String> tree = lookup("#classificationTree").query();
-            TreeItem<String> oldParentItem = categoryTreeItem(tree, oldParent.getName());
-            TreeItem<String> categoryItem = treeItem(oldParentItem, category.getName());
-            interact(() -> oldParentItem.setExpanded(true));
-            WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> hasTreeCell(tree, categoryItem));
-            TreeCell<?> categoryCell = treeCellFor(tree, categoryItem);
+            CategoryTreePOM tree = view.categoryTree();
+            TreeItem<String> categoryItem = tree.childItem(tree.categoryItem(oldParent.getName()), category.getName());
+            tree.expand(tree.categoryItem(oldParent.getName()))
+                    .selectItem(categoryItem)
+                    .fireContextMenuAction(categoryItem, "editNodeMenuItem");
 
-            openCategoryEditor(tree, categoryItem, categoryCell);
-            WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                    () -> lookup("#parentCategoryCombo").tryQuery().isPresent());
-            ComboBox<?> parentSelector = lookup("#parentCategoryCombo").query();
-            assertTrue(hasParentChoice(parentSelector, I18n.get("classifications.categoriesRoot")));
-            selectParent(parentSelector, newParent.getName());
-            interact(() -> lookup("#saveButton").<Button>query().fire());
-            WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                    () -> newParent.getId().equals(categoryService().getCategory(category.getId())
-                            .orElseThrow().getParentId()));
+            var editor = view.categoryEditor();
+            assertTrue(editor.parentChoices().contains(I18n.get("classifications.categoriesRoot")));
+            editor.selectParent(newParent.getName()).save();
 
             assertEquals(category.getId(), categoryService().getCategory(child.getId()).orElseThrow().getParentId());
-            TreeView<String> updatedTree = lookup("#classificationTree").query();
-            TreeItem<String> newParentItem = categoryTreeItem(updatedTree, newParent.getName());
-            assertEquals(category.getName(), treeItem(newParentItem, category.getName()).getValue());
+            CategoryTreePOM updatedTree = view.categoryTree();
+            assertEquals(category.getName(), updatedTree
+                    .childItem(updatedTree.categoryItem(newParent.getName()), category.getName()).getValue());
         } finally {
             categoryService().deleteCategory(oldParent.getId(), null, false);
             categoryService().deleteCategory(newParent.getId(), null, false);
@@ -274,28 +259,24 @@ class ClassificationsViewTest extends AbstractUITest {
     }
 
     @Test
-    void categoryEditorCanMoveCategoryToTopLevel() throws Exception {
+    void categoryEditorCanMoveCategoryToTopLevel() {
         Category parent = testData.categoryA;
         Category category = testData.categoryB;
         category.setParentId(parent.getId());
         try {
             reloadClassificationsView();
-            TreeView<String> tree = lookup("#classificationTree").query();
-            TreeItem<String> parentItem = categoryTreeItem(tree, parent.getName());
-            interact(() -> parentItem.setExpanded(true));
-            TreeItem<String> categoryItem = treeItem(parentItem, category.getName());
-            WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> hasTreeCell(tree, categoryItem));
-            TreeCell<?> categoryCell = treeCellFor(tree, categoryItem);
+            CategoryTreePOM tree = view.categoryTree();
+            TreeItem<String> categoryItem = tree.childItem(tree.categoryItem(parent.getName()), category.getName());
+            tree.expand(tree.categoryItem(parent.getName()))
+                    .selectItem(categoryItem)
+                    .fireContextMenuAction(categoryItem, "editNodeMenuItem");
 
-            openCategoryEditor(tree, categoryItem, categoryCell);
-            WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                    () -> lookup("#parentCategoryCombo").tryQuery().isPresent());
-            selectParent(lookup("#parentCategoryCombo").query(), I18n.get("classifications.categoriesRoot"));
-            interact(() -> lookup("#saveButton").<Button>query().fire());
-            WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                    () -> categoryService().getCategory(category.getId()).orElseThrow().getParentId() == null);
+            view.categoryEditor()
+                    .selectParent(I18n.get("classifications.categoriesRoot"))
+                    .save();
 
-            assertNotNull(categoryTreeItem(lookup("#classificationTree").query(), category.getName()));
+            assertNull(categoryService().getCategory(category.getId()).orElseThrow().getParentId());
+            assertNotNull(view.categoryTree().categoryItem(category.getName()));
         } finally {
             categoryService().deleteCategory(parent.getId(), null, false);
         }
@@ -530,68 +511,44 @@ class ClassificationsViewTest extends AbstractUITest {
     }
 
     @Test
-    void classificationTransactionColumnsCanBeShownAndHidden() throws Exception {
-        TableView<Transaction> table = lookup("#classificationTransactionsTable").query();
-        Stage stage = (Stage) table.getScene().getWindow();
-        double originalWindowWidth = stage.getWidth();
-        interact(() -> stage.setWidth(Math.max(originalWindowWidth, 1600)));
-        WaitForAsyncUtils.waitForFxEvents();
-        MenuButton columnMenu = lookup("#columnMenuButton").query();
-
-        assertSame(columnMenu, table.getColumns().getLast().getGraphic());
-        double totalVisibleColumnWidth = table.getColumns().stream()
-                .filter(TableColumn::isVisible)
-                .mapToDouble(TableColumn::getWidth)
-                .sum();
-        assertTrue(totalVisibleColumnWidth <= table.getWidth() + 1,
-                "all transaction columns should fit in the widened test window");
-        List<CheckMenuItem> columnItems = columnMenu.getItems().stream()
-                .filter(CheckMenuItem.class::isInstance)
-                .map(CheckMenuItem.class::cast)
-                .toList();
-        assertEquals(List.of("col.bookingDate", "col.valueDate", "col.payee", "col.account", "col.purpose",
-                        "col.amount", "col.category", "col.labels").stream().map(I18n::get).toList(),
-                columnItems.stream().map(MenuItem::getText).toList());
-        assertTrue(columnItems.stream().allMatch(CheckMenuItem::isSelected));
-        assertEquals(I18n.get("button.columns.reset"), columnMenu.getItems().getLast().getText());
-
-        var initialColumnOrder = List.copyOf(table.getColumns());
-        Parent originalRoot = table.getScene().getRoot();
-        CheckMenuItem purposeItem = columnItems.stream()
-                .filter(item -> I18n.get("col.purpose").equals(item.getText()))
-                .findFirst().orElseThrow();
+    void classificationTransactionColumnsCanBeShownAndHidden() {
+        var table = view.table();
+        double originalWindowWidth = view.windowWidth();
+        view.setWindowWidth(Math.max(originalWindowWidth, 1600));
+        List<String> expectedColumns = List.of("col.bookingDate", "col.valueDate", "col.payee", "col.account",
+                "col.purpose", "col.amount", "col.category", "col.labels").stream().map(I18n::get).toList();
+        List<String> initialColumnOrder = table.dataColumnHeadings();
         try {
-            interact(() -> purposeItem.setSelected(false));
+            table.waitUntilVisibleColumnsFit();
+            assertTrue(table.isColumnMenuOnLastColumn());
+            assertTrue(table.totalVisibleColumnWidth() <= table.tableWidth() + 1,
+                    "all transaction columns should fit in the widened test window");
+            assertEquals(expectedColumns, table.columnMenuItems().subList(0, expectedColumns.size()));
+            assertTrue(expectedColumns.stream().allMatch(table::isColumnMenuItemSelected));
+            assertEquals(I18n.get("button.columns.reset"), table.columnMenuItems().getLast());
 
-            assertFalse(table.getColumns().stream()
-                    .filter(column -> I18n.get("col.purpose").equals(column.getText()))
-                    .findFirst().orElseThrow().isVisible());
-            assertFalse(purposeItem.isSelected());
+            table.setColumnMenuItemSelected(I18n.get("col.purpose"), false);
+
+            assertFalse(table.isColumnVisible(I18n.get("col.purpose")));
+            assertFalse(table.isColumnMenuItemSelected(I18n.get("col.purpose")));
             assertTrue(applicationContext.getBean(SettingsService.class)
                     .getSettingValue("classification.transaction.columns").contains("purpose=false"));
 
-            interact(() -> {
-                var dateColumn = table.getColumns().remove(0);
-                table.getColumns().add(1, dateColumn);
-            });
+            table.moveColumn(I18n.get("col.bookingDate"), 1);
             assertEquals("valueDate,date,payee,account,purpose,amount,category,labels",
                     applicationContext.getBean(SettingsService.class)
                             .getSettingValue("classification.transaction.columns.order"));
 
-            Parent restoredView = applicationContext.getBean(ViewLoader.class).load("classifications");
-            interact(() -> stage.getScene().setRoot(restoredView));
-            TableView<?> restoredTable = lookup("#classificationTransactionsTable").query();
-            assertEquals(List.of("col.valueDate", "col.bookingDate", "col.payee", "col.account", "col.purpose",
-                            "col.amount", "col.category", "col.labels").stream().map(I18n::get).toList(),
-                    restoredTable.getColumns().stream().limit(8).map(TableColumn::getText).toList());
-            assertFalse(restoredTable.getColumns().stream()
-                    .filter(column -> I18n.get("col.purpose").equals(column.getText()))
-                    .findFirst().orElseThrow().isVisible());
+            view = view.refresh();
+            table = view.table();
+            assertEquals(List.of(I18n.get("col.valueDate"), I18n.get("col.bookingDate"),
+                            I18n.get("col.payee"), I18n.get("col.account"), I18n.get("col.purpose"),
+                            I18n.get("col.amount"), I18n.get("col.category"), I18n.get("col.labels")),
+                    table.dataColumnHeadings());
+            assertFalse(table.isColumnVisible(I18n.get("col.purpose")));
 
-            MenuButton restoredMenu = lookup("#columnMenuButton").query();
-            interact(restoredMenu.getItems().getLast()::fire);
-            assertTrue(restoredTable.getColumns().stream().limit(8)
-                    .allMatch(TableColumn::isVisible));
+            table.fireColumnMenuAction(I18n.get("button.columns.reset"));
+            assertTrue(expectedColumns.stream().allMatch(table::isColumnVisible));
             assertEquals("date=true,valueDate=true,payee=true,account=true,purpose=true,amount=true,category=true,labels=true",
                     applicationContext.getBean(SettingsService.class)
                             .getSettingValue("classification.transaction.columns"));
@@ -599,12 +556,11 @@ class ClassificationsViewTest extends AbstractUITest {
                     applicationContext.getBean(SettingsService.class)
                             .getSettingValue("classification.transaction.columns.order"));
         } finally {
-            interact(() -> {
-                purposeItem.setSelected(true);
-                table.getColumns().setAll(initialColumnOrder);
-                stage.getScene().setRoot(originalRoot);
-                stage.setWidth(originalWindowWidth);
-            });
+            for (String heading : expectedColumns) table.setColumnMenuItemSelected(heading, true);
+            for (int index = 0; index < initialColumnOrder.size(); index++) {
+                table.moveColumn(initialColumnOrder.get(index), index);
+            }
+            view.setWindowWidth(originalWindowWidth);
         }
     }
 
@@ -659,21 +615,14 @@ class ClassificationsViewTest extends AbstractUITest {
     }
 
     @Test
-    void doubleClickingLabelOpensEditorAndSavesItsFields() throws Exception {
+    void doubleClickingLabelOpensEditorAndSavesItsFields() {
         Label label = testData.labelA;
-        CategoryTreePOM tree = view.categoryTree();
-        tree.doubleClickLabel(label.getName());
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> lookup("#labelNameField").tryQuery().isPresent());
-        TextField nameField = lookup("#labelNameField").query();
-        TextField commentField = lookup("#labelCommentField").query();
-        ColorPicker colorPicker = lookup("#labelColorPicker").query();
-        interact(() -> {
-            nameField.setText("Renamed label");
-            commentField.setText("Updated comment");
-            colorPicker.setValue(javafx.scene.paint.Color.RED);
-            lookup("#labelSaveButton").<Button>query().fire();
-        });
+        view.categoryTree().doubleClickLabel(label.getName());
+        view.labelEditor()
+                .setName("Renamed label")
+                .setComment("Updated comment")
+                .setColor(javafx.scene.paint.Color.RED)
+                .save();
 
         Label saved = labelService().getLabel(label.getId()).orElseThrow();
         assertEquals("Renamed label", saved.getName());
@@ -689,13 +638,8 @@ class ClassificationsViewTest extends AbstractUITest {
         categories.rightClickItem(categoryItem);
         assertFalse(categories.isContextMenuItemDisabled(categoryItem, "addLabelMenuItem"));
         categories.fireContextMenuAction(categoryItem, "addLabelMenuItem");
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> lookup("#labelNameField").tryQuery().isPresent());
         String labelName = "Added from tree " + System.nanoTime();
-        interact(() -> {
-            lookup("#labelNameField").<TextField>query().setText(labelName);
-            lookup("#labelSaveButton").<Button>query().fire();
-        });
+        view.labelEditor().setName(labelName).save();
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
                 () -> labelService().getAllLabels().stream().anyMatch(label -> labelName.equals(label.getName())));
         labelIds.add(labelService().getAllLabels().stream()
@@ -709,6 +653,7 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void labelChipStripShowsEllipsisWhenColumnIsTooNarrow() {
+        // Standalone component layout test; no rendered application view is in scope.
         List<Label> labels = List.of(testData.labelA, testData.labelB, testData.labelC);
         HBox chips = LabelChipFactory.createAll(labels);
 
@@ -745,13 +690,6 @@ class ClassificationsViewTest extends AbstractUITest {
                         && chip.getFont().getSize() > chipFontSize));
     }
 
-    private TreeItem<String> treeItem(TreeItem<String> parent, String value) {
-        return parent.getChildren().stream()
-                .filter(item -> item.getValue().equals(value))
-                .findFirst()
-                .orElseThrow();
-    }
-
     private void selectCategoryFilter(Button categoryFilter, String name) throws Exception {
         interact(categoryFilter::fire);
         waitForCategoryPicker();
@@ -786,51 +724,6 @@ class ClassificationsViewTest extends AbstractUITest {
     private KeyEvent keyEvent(KeyCode keyCode) {
         return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", keyCode,
                 false, false, false, false);
-    }
-
-    private TreeItem<String> categoryTreeItem(TreeView<String> tree, String name) {
-        TreeItem<String> categoriesRoot = treeItem(tree.getRoot(), I18n.get("classifications.categoriesRoot"));
-        return treeItem(categoriesRoot, name);
-    }
-
-    private boolean hasTreeCell(TreeView<?> tree, TreeItem<?> item) {
-        return tree.lookupAll(".tree-cell").stream()
-                .filter(TreeCell.class::isInstance)
-                .map(TreeCell.class::cast)
-                .anyMatch(cell -> !cell.isEmpty() && cell.getTreeItem() == item);
-    }
-
-    private TreeCell<?> treeCellFor(TreeView<?> tree, TreeItem<?> item) {
-        return tree.lookupAll(".tree-cell").stream()
-                .filter(TreeCell.class::isInstance)
-                .map(TreeCell.class::cast)
-                .filter(cell -> !cell.isEmpty() && cell.getTreeItem() == item)
-                .findFirst()
-                .orElseThrow();
-    }
-
-    private void openCategoryEditor(TreeView<String> tree, TreeItem<String> item, TreeCell<?> cell) {
-        interact(() -> tree.getSelectionModel().select(item));
-        MenuItem editItem = cell.getContextMenu().getItems().stream()
-                .filter(menuItem -> "editNodeMenuItem".equals(menuItem.getId()))
-                .findFirst()
-                .orElseThrow();
-        interact(editItem::fire);
-    }
-
-    private void selectParent(ComboBox<?> selector, String label) {
-        ComboBox rawSelector = selector;
-        Object choice = (Object) rawSelector.getItems().stream()
-                .filter(item -> label.equals(rawSelector.getConverter().toString(item)))
-                .findFirst()
-                .orElseThrow();
-        interact(() -> rawSelector.getSelectionModel().select(choice));
-    }
-
-    private boolean hasParentChoice(ComboBox<?> selector, String label) {
-        ComboBox rawSelector = selector;
-        return rawSelector.getItems().stream()
-                .anyMatch(choice -> label.equals(rawSelector.getConverter().toString(choice)));
     }
 
     private void reloadClassificationsView() {

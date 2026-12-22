@@ -1,7 +1,11 @@
 package org.fintrax.uitest.pom;
 
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.DialogPane;
+import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import java.io.IOException;
 import java.util.Objects;
@@ -42,6 +46,16 @@ public class ClassificationsViewPOM extends ViewPOM {
         return new DetailPanelPOM(scope());
     }
 
+    /** Returns the open category editor dialog POM. */
+    public CategoryEditorPOM categoryEditor() {
+        return new CategoryEditorPOM(openDialogPane("#parentCategoryCombo"));
+    }
+
+    /** Returns the open label editor dialog POM. */
+    public LabelEditorPOM labelEditor() {
+        return new LabelEditorPOM(openDialogPane("#labelNameField"));
+    }
+
     // ── Refresh ─────────────────────────────────────────────────────────────
 
     /**
@@ -69,5 +83,43 @@ public class ClassificationsViewPOM extends ViewPOM {
             reloaded.applyCss();
         });
         return new ClassificationsViewPOM(reloaded, reloader);
+    }
+
+    private Parent openDialogPane(String markerSelector) {
+        Window owner = read(() -> {
+            Scene scene = scope().getScene();
+            if (scene == null || scene.getWindow() == null) {
+                throw new IllegalStateException("Classifications view is not attached to a window");
+            }
+            return scene.getWindow();
+        });
+        waitFor(() -> findDialogPane(owner, markerSelector) != null);
+        return read(() -> {
+            DialogPane pane = findDialogPane(owner, markerSelector);
+            if (pane == null) {
+                throw new ElementNotFoundException("Dialog not found: " + markerSelector);
+            }
+            return pane;
+        });
+    }
+
+    private DialogPane findDialogPane(Window owner, String markerSelector) {
+        return Window.getWindows().stream()
+                .filter(Window::isShowing)
+                .filter(window -> window instanceof Stage stage && stage.getOwner() == owner)
+                .map(Window::getScene)
+                .filter(Objects::nonNull)
+                .map(Scene::getRoot)
+                .map(ClassificationsViewPOM::dialogPane)
+                .filter(Objects::nonNull)
+                .filter(pane -> pane.lookup(markerSelector) != null)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static DialogPane dialogPane(Parent root) {
+        if (root instanceof DialogPane pane) return pane;
+        Node dialog = root.lookup(".dialog-pane");
+        return dialog instanceof DialogPane pane ? pane : null;
     }
 }

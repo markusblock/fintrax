@@ -188,6 +188,12 @@ public class TransactionTablePOM extends ViewPOM {
                 .sum());
     }
 
+    /** Waits until all visible columns fit within the table width. */
+    public TransactionTablePOM waitUntilVisibleColumnsFit() {
+        waitFor(() -> totalVisibleColumnWidth() <= tableWidth() + 1);
+        return this;
+    }
+
     /** Sorts the table by a single column in the given direction. */
     public TransactionTablePOM sortByColumn(String title, TableColumn.SortType sortType) {
         interact(() -> {

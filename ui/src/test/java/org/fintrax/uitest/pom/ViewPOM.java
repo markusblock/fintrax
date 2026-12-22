@@ -2,6 +2,7 @@ package org.fintrax.uitest.pom;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
@@ -30,6 +31,24 @@ public abstract class ViewPOM extends AbstractPOM {
     /** Returns the JavaFX root node that scopes element lookups for this POM. */
     protected Parent scope() {
         return scopeRoot;
+    }
+
+    /** Returns the width of the window containing this view. */
+    public double windowWidth() {
+        return read(() -> scene().getWindow().getWidth());
+    }
+
+    /** Sets the width of the window containing this view. */
+    public void setWindowWidth(double width) {
+        interact(() -> scene().getWindow().setWidth(width));
+    }
+
+    private Scene scene() {
+        Scene scene = scopeRoot.getScene();
+        if (scene == null || scene.getWindow() == null) {
+            throw new IllegalStateException("View is not attached to a window");
+        }
+        return scene;
     }
 
     // ── Scoped lookup ───────────────────────────────────────────────────────
