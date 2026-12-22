@@ -16,12 +16,15 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.stage.Stage;
+import org.fintrax.config.I18n;
 import org.fintrax.model.ActivityAction;
 import org.fintrax.model.ActivityLog;
 import org.fintrax.model.EntityType;
 import org.fintrax.model.Label;
 import org.fintrax.ui.control.LabelChipFactory;
 import org.fintrax.ui.control.TableCellTooltips;
+import org.fintrax.uitest.pom.ActivityLogTablePOM;
+import org.fintrax.uitest.pom.ActivityLogViewPOM;
 import org.junit.jupiter.api.Test;
 import org.testfx.util.WaitForAsyncUtils;
 
@@ -41,45 +44,44 @@ class TableCellTooltipsTest extends AbstractUITest {
     private static final String LONG_DESCRIPTION = "Long activity description ".repeat(20).strip();
 
     private Parent root;
+    private ActivityLogViewPOM view;
 
     @Override
     public void start(Stage stage) throws Exception {
-        root = applicationContext.getBean(ViewLoader.class).load("activityLog");
-        stage.setScene(createTestScene(root));
-        stage.show();
+        view = showView(stage, "activityLog", (viewRoot, reloader) ->
+                new ActivityLogViewPOM(viewRoot, this, reloader));
+        root = initialRoot();
     }
 
     @Test
     void hoveringTruncatedCellShowsFullTextTooltip() throws TimeoutException {
-        TableView<ActivityLog> table = lookup("#logTable").query();
-        interact(() -> table.getItems().setAll(
-                ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
-                        .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
+        ActivityLogTablePOM table = view.table();
+        table.setItems(List.of(ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
+                .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
         WaitForAsyncUtils.waitForFxEvents();
 
-        TableCell<?, ?> longTextCell = cellWithItem(table, LONG_DESCRIPTION);
-        assertNull(longTextCell.getTooltip());
+        assertNull(table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID));
 
-        javafx.scene.Node descriptionText = longTextCell.lookup(".text");
+        javafx.scene.Node descriptionText = table.textNodeForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID);
         assertNotNull(descriptionText);
         fireMouseEnteredTarget(descriptionText);
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> longTextCell.getTooltip() != null);
-        assertNotNull(longTextCell.getTooltip());
-        assertEquals(LONG_DESCRIPTION, longTextCell.getTooltip().getText());
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                () -> table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID) != null);
+        assertEquals(LONG_DESCRIPTION,
+                table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID).getText());
 
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> longTextCell.getTooltip().isShowing());
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                () -> table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID).isShowing());
     }
 
     @Test
     void movingPointerFivePixelsClosesTableCellTooltip() throws TimeoutException {
-        TableView<ActivityLog> table = lookup("#logTable").query();
-        interact(() -> table.getItems().setAll(
-                ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
-                        .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
+        ActivityLogTablePOM table = view.table();
+        table.setItems(List.of(ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
+                .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
         WaitForAsyncUtils.waitForFxEvents();
 
-        TableCell<?, ?> longTextCell = cellWithItem(table, LONG_DESCRIPTION);
-        javafx.scene.Node descriptionText = longTextCell.lookup(".text");
+        javafx.scene.Node descriptionText = table.textNodeForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID);
         assertNotNull(descriptionText);
         Point2D start = descriptionText.localToScreen(
                 descriptionText.getBoundsInLocal().getWidth() / 2,
@@ -87,30 +89,30 @@ class TableCellTooltipsTest extends AbstractUITest {
         assertNotNull(start);
         fireMouseMoved(descriptionText, start.getX(), start.getY());
         fireMouseEnteredTarget(descriptionText);
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> longTextCell.getTooltip() != null);
-        var tooltip = longTextCell.getTooltip();
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                () -> table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID) != null);
+        var tooltip = table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID);
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, tooltip::isShowing);
 
-        fireMouseMoved(descriptionText, start.getX() + 4, start.getY());
+        // Dispatch movement through the root; child-target events invoke JavaFX's own hover-exit handling.
+        fireMouseMoved(root, start.getX() + 4, start.getY());
         WaitForAsyncUtils.waitForFxEvents();
         assertTrue(tooltip.isShowing(), "movement below threshold should keep tooltip open");
 
-        fireMouseMoved(descriptionText, start.getX() + 5, start.getY());
+        fireMouseMoved(root, start.getX() + 5, start.getY());
         WaitForAsyncUtils.waitForFxEvents();
         assertFalse(tooltip.isShowing(), "5px horizontal movement should close tooltip");
-        assertNull(longTextCell.getTooltip());
+        assertNull(table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID));
     }
 
     @Test
     void movingPointerFivePixelsVerticallyClosesTableCellTooltip() throws TimeoutException {
-        TableView<ActivityLog> table = lookup("#logTable").query();
-        interact(() -> table.getItems().setAll(
-                ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
-                        .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
+        ActivityLogTablePOM table = view.table();
+        table.setItems(List.of(ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
+                .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
         WaitForAsyncUtils.waitForFxEvents();
 
-        TableCell<?, ?> longTextCell = cellWithItem(table, LONG_DESCRIPTION);
-        javafx.scene.Node descriptionText = longTextCell.lookup(".text");
+        javafx.scene.Node descriptionText = table.textNodeForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID);
         assertNotNull(descriptionText);
         Point2D start = descriptionText.localToScreen(
                 descriptionText.getBoundsInLocal().getWidth() / 2,
@@ -118,47 +120,43 @@ class TableCellTooltipsTest extends AbstractUITest {
         assertNotNull(start);
         fireMouseMoved(descriptionText, start.getX(), start.getY());
         fireMouseEnteredTarget(descriptionText);
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> longTextCell.getTooltip() != null);
-        var tooltip = longTextCell.getTooltip();
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                () -> table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID) != null);
+        var tooltip = table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID);
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, tooltip::isShowing);
 
-        fireMouseMoved(descriptionText, start.getX(), start.getY() + 4);
+        fireMouseMoved(root, start.getX(), start.getY() + 4);
         WaitForAsyncUtils.waitForFxEvents();
         assertTrue(tooltip.isShowing(), "movement below threshold should keep tooltip open");
 
-        fireMouseMoved(descriptionText, start.getX(), start.getY() + 5);
+        fireMouseMoved(root, start.getX(), start.getY() + 5);
         WaitForAsyncUtils.waitForFxEvents();
         assertFalse(tooltip.isShowing(), "5px vertical movement should close tooltip");
-        assertNull(longTextCell.getTooltip());
+        assertNull(table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID));
     }
 
     @Test
     void hoveringFittingCellShowsNoTooltip() {
-        TableView<ActivityLog> table = lookup("#logTable").query();
-        interact(() -> table.getItems().setAll(
-                ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
-                        .entityType(EntityType.ACCOUNT).entityId(1L).description("short").build()));
+        ActivityLogTablePOM table = view.table();
+        table.setItems(List.of(ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
+                .entityType(EntityType.ACCOUNT).entityId(1L).description("short").build()));
         WaitForAsyncUtils.waitForFxEvents();
 
-        TableCell<?, ?> timestampCell = cellWithItem(table, TIMESTAMP);
-        moveTo(timestampCell);
-        sleep(600);
+        TableCell<?, ?> timestampCell = table.cellForItem(TIMESTAMP, ActivityLogTablePOM.TIMESTAMP_COLUMN_ID);
+        view.movePointerTo(timestampCell);
+        view.pauseForMillis(600);
         WaitForAsyncUtils.waitForFxEvents();
         assertNull(timestampCell.getTooltip());
     }
 
     @Test
     void emptyTableCellHasNoTooltip() {
-        TableView<ActivityLog> table = lookup("#logTable").query();
-        interact(() -> table.getItems().setAll(
-                ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
-                        .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
+        ActivityLogTablePOM table = view.table();
+        table.setItems(List.of(ActivityLog.builder().timestamp(TIMESTAMP).action(ActivityAction.CREATE)
+                .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
         WaitForAsyncUtils.waitForFxEvents();
 
-        assertTrue(table.lookupAll(".table-cell").stream()
-                .filter(TableCell.class::isInstance)
-                .map(TableCell.class::cast)
-                .anyMatch(cell -> cell.isEmpty() && cell.getTooltip() == null));
+        assertTrue(table.hasEmptyCellWithoutTooltip());
     }
 
     @Test
@@ -192,7 +190,7 @@ class TableCellTooltipsTest extends AbstractUITest {
         TableCellTooltips.install(table);
         String joinedLabels = "Groceries and household supplies, Holidays and travel expenses, "
                 + "Subscriptions and digital services";
-        interact(() -> {
+        view.onFxThread(() -> {
             table.getItems().add(joinedLabels);
             ((BorderPane) root).setCenter(table);
             BorderPane.setAlignment(table, Pos.CENTER);
@@ -200,7 +198,7 @@ class TableCellTooltipsTest extends AbstractUITest {
         WaitForAsyncUtils.waitForFxEvents();
 
         TableCell<?, ?> chipCell = cellWithItem(table, joinedLabels);
-        interact(() -> {
+        view.onFxThread(() -> {
             ((BorderPane) root).applyCss();
             ((BorderPane) root).layout();
             table.applyCss();
@@ -228,7 +226,7 @@ class TableCellTooltipsTest extends AbstractUITest {
                 false, false, false, false,
                 false, false, false, true, false, true,
                 new PickResult(target, localX, localY));
-        interact(() -> Event.fireEvent(target, entered));
+        view.onFxThread(() -> Event.fireEvent(target, entered));
     }
 
     private void fireMouseMoved(javafx.scene.Node target, double screenX, double screenY) {
@@ -240,7 +238,7 @@ class TableCellTooltipsTest extends AbstractUITest {
                 false, false, false, false,
                 false, false, false, true, false, true,
                 new PickResult(target, localX, localY));
-        interact(() -> Event.fireEvent(target, moved));
+        view.onFxThread(() -> Event.fireEvent(target, moved));
     }
 
     private TableCell<?, ?> cellWithItem(TableView<?> table, Object item) {

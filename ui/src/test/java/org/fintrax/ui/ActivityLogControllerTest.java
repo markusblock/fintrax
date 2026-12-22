@@ -1,12 +1,6 @@
 package org.fintrax.ui;
 
-import javafx.scene.Parent;
-import javafx.scene.control.CheckMenuItem;
-import javafx.scene.control.DatePicker;
-import javafx.scene.control.MenuButton;
-import javafx.scene.control.MenuItem;
 import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
 import javafx.stage.Stage;
 import org.fintrax.config.I18n;
 import org.fintrax.model.ActivityAction;
@@ -14,6 +8,8 @@ import org.fintrax.model.ActivityLog;
 import org.fintrax.model.EntityType;
 import org.fintrax.service.PersistenceService;
 import org.fintrax.service.SettingsService;
+import org.fintrax.uitest.pom.ActivityLogTablePOM;
+import org.fintrax.uitest.pom.ActivityLogViewPOM;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -22,49 +18,41 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ActivityLogControllerTest extends AbstractUITest {
+    private ActivityLogViewPOM view;
+
     @Override
     public void start(Stage stage) throws Exception {
-        Parent root = applicationContext.getBean(ViewLoader.class).load("activityLog");
-        stage.setScene(createTestScene(root));
-        stage.show();
+        view = showView(stage, "activityLog", (root, reloader) ->
+                new ActivityLogViewPOM(root, this, reloader));
     }
 
     @Test
     void activityLogColumnMenuPersistsVisibilityAndOrder() {
-        TableView<ActivityLog> table = lookup("#logTable").query();
-        MenuButton columnMenu = lookup("#columnMenuButton").query();
+        ActivityLogTablePOM table = view.table();
 
-        assertSame(columnMenu, table.getColumns().getLast().getGraphic());
+        assertTrue(table.isColumnMenuOnLastColumn());
         assertEquals(List.of("col.timestamp", "col.action", "col.entityType", "col.entityId",
                         "col.description").stream().map(I18n::get).toList(),
-                columnMenu.getItems().stream().filter(CheckMenuItem.class::isInstance)
-                        .map(MenuItem::getText).toList());
-        assertEquals(I18n.get("button.columns.reset"), columnMenu.getItems().getLast().getText());
+                table.columnMenuItems().subList(0, 5));
+        assertEquals(I18n.get("button.columns.reset"), table.columnMenuItems().getLast());
 
-        var originalColumnOrder = List.copyOf(table.getColumns());
-        CheckMenuItem descriptionItem = (CheckMenuItem) columnMenu.getItems().get(4);
+        List<String> originalColumnIds = table.dataColumnIds();
         try {
-            interact(() -> descriptionItem.setSelected(false));
-            assertFalse(table.getColumns().get(4).isVisible());
+            table.setColumnVisible(ActivityLogTablePOM.DESCRIPTION_COLUMN_ID, false);
+            assertFalse(table.isColumnVisible(ActivityLogTablePOM.DESCRIPTION_COLUMN_ID));
             assertTrue(applicationContext.getBean(SettingsService.class)
                     .getSettingValue("activity.log.columns").contains("description=false"));
 
-            interact(() -> {
-                var timestampColumn = table.getColumns().remove(0);
-                table.getColumns().add(1, timestampColumn);
-            });
+            table.moveColumn(ActivityLogTablePOM.TIMESTAMP_COLUMN_ID, 1);
             assertEquals("action,timestamp,entityType,entityId,description",
                     applicationContext.getBean(SettingsService.class)
                             .getSettingValue("activity.log.columns.order"));
         } finally {
-            interact(() -> {
-                descriptionItem.setSelected(true);
-                table.getColumns().setAll(originalColumnOrder);
-            });
+            table.setColumnVisible(ActivityLogTablePOM.DESCRIPTION_COLUMN_ID, true);
+            table.restoreColumnOrder(originalColumnIds);
         }
     }
 
@@ -79,15 +67,9 @@ class ActivityLogControllerTest extends AbstractUITest {
         persistence.root().getActivityLogs().addAll(List.of(before, included, after));
         persistence.save(persistence.root().getActivityLogs());
 
-        DatePicker fromDate = lookup("#fromDateFilter").query();
-        DatePicker toDate = lookup("#toDateFilter").query();
-        interact(() -> {
-            fromDate.setValue(startDate.plusDays(1));
-            toDate.setValue(startDate.plusDays(1));
-        });
+        view.setDateRange(startDate.plusDays(1), startDate.plusDays(1));
 
-        TableView<ActivityLog> table = lookup("#logTable").query();
-        assertEquals(List.of(included.getId()), table.getItems().stream().map(ActivityLog::getId).toList());
+        assertEquals(List.of(included.getId()), view.table().items().stream().map(ActivityLog::getId).toList());
     }
 
     @Test
@@ -103,16 +85,12 @@ class ActivityLogControllerTest extends AbstractUITest {
         persistence.root().getActivityLogs().add(log);
         persistence.save(persistence.root().getActivityLogs());
 
-        TableView<ActivityLog> table = lookup("#logTable").query();
-        table.getItems().add(log);
-        ActivityLog visibleLog = table.getItems().stream().filter(item -> item.getId().equals(id))
-                .findFirst().orElseThrow();
-        TableColumn<ActivityLog, ?> descriptionColumn = table.getColumns().stream()
-                .filter(column -> I18n.get("col.description").equals(column.getText()))
+        view.table().addItem(log);
+        ActivityLog visibleLog = view.table().items().stream().filter(item -> item.getId().equals(id))
                 .findFirst().orElseThrow();
 
         assertEquals("Bank-Synchronisierung abgeschlossen.",
-                descriptionColumn.getCellObservableValue(visibleLog).getValue());
+                view.table().cellValue(visibleLog, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID));
     }
 
     @Test
@@ -126,52 +104,36 @@ class ActivityLogControllerTest extends AbstractUITest {
         ActivityLog newerLog = ActivityLog.builder().id(2L).timestamp(newerTimestamp).build();
 
         try {
-            TableView<ActivityLog> initialTable = lookup("#logTable").query();
-            Stage stage = (Stage) initialTable.getScene().getWindow();
             settingsService.saveSettingValue(sortSettingKey, "");
-            Parent defaultView = applicationContext.getBean(ViewLoader.class).load("activityLog");
-            interact(() -> stage.getScene().setRoot(defaultView));
+            view = view.refresh();
 
-            TableView<ActivityLog> table = lookup("#logTable").query();
-            assertEquals(1, table.getSortOrder().size());
-            assertEquals(I18n.get("col.timestamp"), table.getSortOrder().getFirst().getText());
-            assertEquals(TableColumn.SortType.DESCENDING, table.getSortOrder().getFirst().getSortType());
+            ActivityLogTablePOM table = view.table();
+            assertEquals(List.of(I18n.get("col.timestamp")), table.sortOrderHeadings());
+            assertEquals(TableColumn.SortType.DESCENDING, table.firstSortType());
             assertEquals("timestamp=DESCENDING", settingsService.getSettingValue(sortSettingKey));
 
-            interact(() -> {
-                table.getItems().setAll(olderLog, newerLog);
-                table.sort();
-            });
+            table.setItems(List.of(olderLog, newerLog)).sort();
             assertEquals(List.of(newerTimestamp, olderTimestamp),
-                    table.getItems().stream().map(ActivityLog::getTimestamp).toList());
+                    table.items().stream().map(ActivityLog::getTimestamp).toList());
 
-            interact(() -> {
-                table.getSortOrder().getFirst().setSortType(TableColumn.SortType.ASCENDING);
-                table.sort();
-            });
+            table.sortBy(ActivityLogTablePOM.TIMESTAMP_COLUMN_ID, TableColumn.SortType.ASCENDING);
             assertEquals("timestamp=ASCENDING", settingsService.getSettingValue(sortSettingKey));
 
-            Parent restoredView = applicationContext.getBean(ViewLoader.class).load("activityLog");
-            interact(() -> stage.getScene().setRoot(restoredView));
+            view = view.refresh();
 
-            TableView<ActivityLog> restoredTable = lookup("#logTable").query();
-            assertEquals(1, restoredTable.getSortOrder().size());
-            assertEquals(I18n.get("col.timestamp"), restoredTable.getSortOrder().getFirst().getText());
-            assertEquals(TableColumn.SortType.ASCENDING, restoredTable.getSortOrder().getFirst().getSortType());
-            interact(() -> {
-                restoredTable.getItems().setAll(newerLog, olderLog);
-                restoredTable.sort();
-            });
+            ActivityLogTablePOM restoredTable = view.table();
+            assertEquals(List.of(I18n.get("col.timestamp")), restoredTable.sortOrderHeadings());
+            assertEquals(TableColumn.SortType.ASCENDING, restoredTable.firstSortType());
+            restoredTable.setItems(List.of(newerLog, olderLog)).sort();
             assertEquals(List.of(olderTimestamp, newerTimestamp),
-                    restoredTable.getItems().stream().map(ActivityLog::getTimestamp).toList());
+                    restoredTable.items().stream().map(ActivityLog::getTimestamp).toList());
 
-            MenuButton menuButton = lookup("#columnMenuButton").query();
-            interact(menuButton.getItems().getLast()::fire);
-            assertEquals(I18n.get("col.timestamp"), restoredTable.getSortOrder().getFirst().getText());
-            assertEquals(TableColumn.SortType.DESCENDING, restoredTable.getSortOrder().getFirst().getSortType());
+            restoredTable.resetColumns();
+            assertEquals(List.of(I18n.get("col.timestamp")), restoredTable.sortOrderHeadings());
+            assertEquals(TableColumn.SortType.DESCENDING, restoredTable.firstSortType());
             assertEquals("timestamp=DESCENDING", settingsService.getSettingValue(sortSettingKey));
             assertEquals(List.of(newerTimestamp, olderTimestamp),
-                    restoredTable.getItems().stream().map(ActivityLog::getTimestamp).toList());
+                    restoredTable.items().stream().map(ActivityLog::getTimestamp).toList());
         } finally {
             settingsService.saveSettingValue(sortSettingKey, previousSortOrder == null ? "" : previousSortOrder);
         }

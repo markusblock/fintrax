@@ -56,7 +56,7 @@ public class RuleService {
                 .orElse(0);
 
         Rule rule = Rule.builder()
-                .id(nextId++)
+                .id(allocateNextId())
                 .name(name)
                 .priority(maxPriority + 1)
                 .enabled(true)
@@ -78,6 +78,15 @@ public class RuleService {
 
         log.info("Created rule {} with name {}", rule.getId(), name);
         return rule;
+    }
+
+    private long allocateNextId() {
+        long maxStoredId = persistence.root().getRules().stream()
+                .mapToLong(Rule::getId)
+                .max()
+                .orElse(0);
+        nextId = Math.max(nextId, maxStoredId + 1);
+        return nextId++;
     }
 
     private void validateRule(List<RuleCondition> conditions, List<RuleAction> actions) {

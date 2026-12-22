@@ -12,7 +12,7 @@
     <HBox spacing="10" alignment="CENTER_LEFT">
         <Label text="%detail.title" styleClass="section-title"/>
         <Region HBox.hgrow="ALWAYS"/>
-        <Button text="%button.close" onAction="#onClose" styleClass="button-outlined"/>
+        <Button fx:id="detailCloseButton" text="%button.close" onAction="#onClose" styleClass="button-outlined"/>
     </HBox>
     <ScrollPane fx:id="detailScrollPane" fitToWidth="true" hbarPolicy="NEVER"
                 styleClass="transaction-detail-scroll" VBox.vgrow="ALWAYS">

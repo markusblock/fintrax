@@ -2,33 +2,35 @@ package org.fintrax.ui.controller;
 
 import javafx.application.Platform;
 import javafx.scene.Parent;
-import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
-import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
 import javafx.stage.Stage;
 import org.fintrax.config.I18n;
 import org.fintrax.service.SettingsService;
 import org.fintrax.service.hibiscus.HibiscusXmlImporter;
 import org.fintrax.ui.AbstractUITest;
 import org.fintrax.ui.ViewLoader;
+import org.fintrax.uitest.pom.RuleReviewDialogPOM;
+import org.fintrax.uitest.pom.SettingsViewPOM;
 import org.junit.jupiter.api.Test;
 import org.testfx.util.WaitForAsyncUtils;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SettingsControllerTest extends AbstractUITest {
     private SettingsController settingsController;
+    private SettingsViewPOM view;
+    private Parent viewRoot;
 
     @Override
     public void start(Stage stage) throws Exception {
         Parent root = applicationContext.getBean(ViewLoader.class).load("settings");
+        viewRoot = root;
         settingsController = (SettingsController) root.getProperties().get(SettingsController.class.getName());
+        view = new SettingsViewPOM(root, this);
         stage.setScene(createTestScene(root));
         stage.show();
     }
@@ -39,82 +41,71 @@ class SettingsControllerTest extends AbstractUITest {
                 new HibiscusXmlImporter.ImportResult(1, 2, 3, 4, 5)));
         WaitForAsyncUtils.waitForFxEvents();
 
-        Button applyRulesButton = lookup("#applyRulesAfterImport").query();
-        assertTrue(applyRulesButton.isVisible());
-        Platform.runLater(applyRulesButton::fire);
-        WaitForAsyncUtils.waitForFxEvents();
-
-        Label emptyResult = lookup("#ruleReviewEmptyResult").query();
-        assertTrue(emptyResult.isVisible());
-        Platform.runLater(() -> lookup("#cancelRuleReviewButton").<Button>query().fire());
-        WaitForAsyncUtils.waitForFxEvents();
+        RuleReviewDialogPOM review = view.openImportRuleReview();
+        assertTrue(review.isEmptyResultVisible());
+        review.cancel();
     }
 
     @Test
     void settingsOfferRulesExportBesideImport() {
-        assertTrue(lookup("#importDataButton").<Button>query().isVisible());
-        assertTrue(lookup("#exportRulesButton").<Button>query().isVisible());
+        assertTrue(view.isImportButtonVisible());
+        assertTrue(view.isExportRulesButtonVisible());
     }
 
     @Test
     void changingLanguageSavesImmediately() {
-        interact(() -> lookup("#languageCombo").<ComboBox<String>>query().setValue("Deutsch"));
+        view.setLanguage("Deutsch");
 
         assertEquals("de", applicationContext.getBean(SettingsService.class).getLanguage());
     }
 
     @Test
     void changingThemeSavesImmediately() {
-        interact(() -> lookup("#themeCombo").<ComboBox<String>>query().setValue("Dark"));
+        view.selectThemeDark();
 
         assertEquals("dark", applicationContext.getBean(SettingsService.class).getTheme());
     }
 
     @Test
     void changingBackupFolderReportsRestartRequirement() {
-        assertTrue(lookup("#chooseBackupDirectoryButton").<Button>query().isVisible());
-        Label backupDirectory = lookup("#backupDirLabel").query();
-        Path selectedDestination = Path.of(backupDirectory.getText()).resolveSibling("next-backups");
+        assertTrue(view.isChooseBackupDirectoryButtonVisible());
+        Path selectedDestination = Path.of(view.backupDirectory()).resolveSibling("next-backups");
 
-        interact(() -> settingsController.saveBackupDestination(selectedDestination));
+        view.onFxThread(() -> settingsController.saveBackupDestination(selectedDestination));
 
-        assertEquals(selectedDestination.toAbsolutePath().normalize().toString(), backupDirectory.getText());
-        assertEquals(I18n.get("settings.backup.restartRequired"), lookup("#backupStatusLabel").<Label>query().getText());
+        assertEquals(selectedDestination.toAbsolutePath().normalize().toString(), view.backupDirectory());
+        assertEquals(I18n.get("settings.backup.restartRequired"), view.backupStatus());
     }
 
     @Test
     void changingStorageFolderReportsRestartRequirement() {
-        assertTrue(lookup("#chooseStorageDirectoryButton").<Button>query().isVisible());
-        Label storageDirectory = lookup("#dataDirLabel").query();
-        Path selectedDestination = Path.of(storageDirectory.getText()).resolveSibling("next-data");
+        assertTrue(view.isChooseStorageDirectoryButtonVisible());
+        Path selectedDestination = Path.of(view.storageDirectory()).resolveSibling("next-data");
 
-        interact(() -> settingsController.saveStoragePath(selectedDestination));
+        view.onFxThread(() -> settingsController.saveStoragePath(selectedDestination));
 
-        assertEquals(selectedDestination.toAbsolutePath().normalize().toString(), storageDirectory.getText());
-        assertEquals(I18n.get("settings.storage.restartRequired"), lookup("#storageStatusLabel").<Label>query().getText());
+        assertEquals(selectedDestination.toAbsolutePath().normalize().toString(), view.storageDirectory());
+        assertEquals(I18n.get("settings.storage.restartRequired"), view.storageStatus());
     }
 
     @Test
     void credentialTableSortOrderSurvivesViewReload() throws Exception {
-        TableView<SettingsController.CredentialRow> table = lookup("#credentialTable").query();
-        interact(() -> {
-            table.getItems().setAll(new SettingsController.CredentialRow(1L, "Zulu", "Stored"),
-                    new SettingsController.CredentialRow(2L, "Alpha", "Missing"));
-            table.getColumns().get(0).setSortType(TableColumn.SortType.ASCENDING);
-            table.getSortOrder().add(table.getColumns().get(0));
-        });
-        assertEquals("Alpha", table.getItems().getFirst().getAccountName());
+        view.setCredentialRows(List.of(new SettingsController.CredentialRow(1L, "Zulu", "Stored"),
+                new SettingsController.CredentialRow(2L, "Alpha", "Missing")))
+                .sortCredentialsByAccountName(TableColumn.SortType.ASCENDING);
+        assertEquals("Alpha", view.firstCredentialAccountName());
         assertEquals("account=ASCENDING", applicationContext.getBean(SettingsService.class)
                 .getSettingValue("settings.credentials.sort"));
 
         Parent restoredRoot = applicationContext.getBean(ViewLoader.class).load("settings");
-        Stage stage = (Stage) table.getScene().getWindow();
-        interact(() -> stage.getScene().setRoot(restoredRoot));
+        Stage stage = (Stage) viewRoot.getScene().getWindow();
+        view.onFxThread(() -> stage.getScene().setRoot(restoredRoot));
 
-        TableView<SettingsController.CredentialRow> restoredTable = lookup("#credentialTable").query();
-        assertEquals(1, restoredTable.getSortOrder().size());
-        assertSame(restoredTable.getColumns().get(0), restoredTable.getSortOrder().getFirst());
-        interact(() -> restoredTable.getSortOrder().clear());
+        viewRoot = restoredRoot;
+        view = new SettingsViewPOM(restoredRoot, this);
+        assertEquals(1, view.credentialSortOrderSize());
+        assertTrue(view.credentialSortUsesFirstColumn());
+        view.clearCredentialSortOrder();
     }
 
 }

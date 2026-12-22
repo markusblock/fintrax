@@ -37,6 +37,15 @@ private ActivityLogger activityLogger;
     }
 
     @Test
+    void createCategoryAllocatesIdAboveDataAddedAfterServiceInitialization() {
+        persistence.root().getCategories().add(Category.builder().id(10L).name("Existing").build());
+
+        Category created = categoryService.createCategory("New", null, null);
+
+        assertEquals(11L, created.getId());
+    }
+
+    @Test
     void testCreateChildCategory() {
         Category parent = categoryService.createCategory("Food", null, null);
         Category child = categoryService.createCategory("Groceries", parent.getId(), null);

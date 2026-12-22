@@ -92,6 +92,15 @@ class RuleEngineTest {
     }
 
     @Test
+    void createRuleAllocatesIdAboveDataAddedAfterServiceInitialization() {
+        persistence.root().getRules().add(Rule.builder().id(10L).name("Existing").build());
+
+        Rule created = ruleService.createRule("New", List.of(), List.of());
+
+        assertEquals(11L, created.getId());
+    }
+
+    @Test
     void creatingRuleRejectsNameThatDiffersOnlyByCase() {
         ruleService.createRule("Travel", List.of(), List.of());
 

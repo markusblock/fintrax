@@ -46,7 +46,7 @@ public class CategoryService {
         }
 
         Category category = Category.builder()
-                .id(nextId++)
+                .id(allocateNextId())
                 .name(name)
                 .parentId(parentId)
                 .comment(comment)
@@ -62,6 +62,15 @@ public class CategoryService {
 
         log.info("Created category {} with name {}", category.getId(), name);
         return category;
+    }
+
+    private long allocateNextId() {
+        long maxStoredId = persistence.root().getCategories().stream()
+                .mapToLong(Category::getId)
+                .max()
+                .orElse(0);
+        nextId = Math.max(nextId, maxStoredId + 1);
+        return nextId++;
     }
 
     private boolean hasSiblingWithName(String name, Long parentId, Long exceptId) {
