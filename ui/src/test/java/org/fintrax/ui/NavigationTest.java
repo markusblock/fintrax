@@ -57,11 +57,7 @@ class NavigationTest extends AbstractUITest {
 
     @Override
     public void start(Stage stage) throws Exception {
-        Parent root = applicationContext.getBean(ViewLoader.class).load("main");
-
-        Scene scene = createTestScene(root);
-        stage.setScene(scene);
-        stage.show();
+        showView(stage, "main");
     }
 
     @Test

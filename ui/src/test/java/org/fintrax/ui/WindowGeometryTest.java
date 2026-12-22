@@ -1,7 +1,6 @@
 package org.fintrax.ui;
 
 import javafx.geometry.Rectangle2D;
-import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
@@ -16,8 +15,7 @@ class WindowGeometryTest extends AbstractUITest {
     @Override
     public void start(Stage stage) {
         this.stage = stage;
-        stage.setScene(new Scene(new StackPane(), 1024, 768));
-        stage.show();
+        createTestScene(stage, new StackPane());
     }
 
     @Test

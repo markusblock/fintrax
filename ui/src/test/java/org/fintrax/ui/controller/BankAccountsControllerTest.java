@@ -77,10 +77,8 @@ class BankAccountsControllerTest extends AbstractUITest {
         olderTransaction = transaction("old-sync", "SYNC old");
         newTransaction = transaction("new-sync", "SYNC new");
 
-        Parent root = applicationContext.getBean(ViewLoader.class).load("bankAccounts");
+        Parent root = showView(stage, "bankAccounts");
         controller = (BankAccountsController) root.getProperties().get(BankAccountsController.class.getName());
-        stage.setScene(createTestScene(root));
-        stage.show();
     }
 
     @Test

@@ -44,9 +44,7 @@ class TableCellTooltipsTest extends AbstractUITest {
 
     @Override
     public void start(Stage stage) throws Exception {
-        root = applicationContext.getBean(ViewLoader.class).load("activityLog");
-        stage.setScene(createTestScene(root));
-        stage.show();
+        root = showView(stage, "activityLog");
     }
 
     @Test

@@ -85,6 +85,12 @@ public abstract class AbstractUITest extends ApplicationTest {
         this.initialRoot = viewReloader().load();
     }
 
+    protected Parent showView(Stage stage, String viewName) throws IOException {
+        loadView(stage, viewName);
+        createTestScene(stage, initialRoot());
+        return initialRoot();
+    }
+
     protected <T> T showView(Stage stage, String viewName,
                              BiFunction<Parent, ViewReloader, T> pomFactory) throws IOException {
         loadView(stage, viewName);

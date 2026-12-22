@@ -28,9 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ActivityLogControllerTest extends AbstractUITest {
     @Override
     public void start(Stage stage) throws Exception {
-        Parent root = applicationContext.getBean(ViewLoader.class).load("activityLog");
-        stage.setScene(createTestScene(root));
-        stage.show();
+        showView(stage, "activityLog");
     }
 
     @Test

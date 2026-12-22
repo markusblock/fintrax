@@ -8,7 +8,6 @@ import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.Parent;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.CheckBox;
@@ -123,9 +122,7 @@ class RulesControllerTest extends AbstractUITest {
                 .accountId(account.getId()).originalPayee("REVIEW-" + suffix + " purchase").amount(BigDecimal.TEN)
                 .bookingDate(LocalDate.of(2025, 2, 1)).valueDate(LocalDate.of(2025, 2, 4))
                 .purpose(transactionPurpose).categoryId(currentCategory.getId()).note("Current note").build());
-        Parent root = applicationContext.getBean(ViewLoader.class).load("rules");
-        stage.setScene(new Scene(root, 1024, 768));
-        stage.show();
+        showView(stage, "rules");
     }
 
     @Test
