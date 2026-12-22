@@ -27,8 +27,10 @@ class SettingsControllerTest extends AbstractUITest {
 
     @Override
     public void start(Stage stage) throws Exception {
-        Parent root = showView(stage, "settings");
+        Parent root = applicationContext.getBean(ViewLoader.class).load("settings");
         settingsController = (SettingsController) root.getProperties().get(SettingsController.class.getName());
+        stage.setScene(createTestScene(root));
+        stage.show();
     }
 
     @Test
