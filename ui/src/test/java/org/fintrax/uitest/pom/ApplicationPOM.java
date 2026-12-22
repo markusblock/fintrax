@@ -81,6 +81,11 @@ public class ApplicationPOM extends ViewPOM {
     }
 
     public Paint contentBackground() {
+        waitFor(() -> {
+            Region contentArea = typed("contentArea", StackPane.class);
+            return contentArea.getBackground() != null
+                    && !contentArea.getBackground().getFills().isEmpty();
+        });
         return read(() -> ((Region) typed("contentArea", StackPane.class))
                 .getBackground().getFills().getFirst().getFill());
     }
