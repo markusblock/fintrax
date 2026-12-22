@@ -1,28 +1,11 @@
 package org.fintrax.ui;
 
-import javafx.scene.Parent;
 import javafx.scene.Scene;
-import javafx.event.Event;
 import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
-import javafx.scene.control.DatePicker;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.DialogPane;
-import javafx.scene.control.TableCell;
-import javafx.scene.control.TableRow;
-import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
-import javafx.scene.control.ListView;
-import javafx.scene.control.TreeItem;
-import javafx.scene.control.TreeView;
-import javafx.scene.layout.StackPane;
-import javafx.scene.layout.VBox;
-import javafx.scene.layout.BackgroundFill;
-import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import org.fintrax.config.I18n;
 import org.fintrax.model.ActionType;
 import org.fintrax.model.Category;
@@ -35,15 +18,18 @@ import org.fintrax.model.Transaction;
 import org.fintrax.service.CategoryService;
 import org.fintrax.service.RuleService;
 import org.fintrax.service.TransactionService;
-import org.kordamp.ikonli.javafx.FontIcon;
+import org.fintrax.uitest.pom.ApplicationPOM;
+import org.fintrax.uitest.pom.ClassificationsViewPOM;
+import org.fintrax.uitest.pom.FilterPanelPOM;
+import org.fintrax.uitest.pom.RulesViewPOM;
+import org.fintrax.uitest.pom.TransactionTablePOM;
+import org.fintrax.uitest.pom.TransactionViewPOM;
 import org.junit.jupiter.api.Test;
-import org.testfx.util.WaitForAsyncUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -54,42 +40,43 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NavigationTest extends AbstractUITest {
+    private ApplicationPOM application;
 
     @Override
     public void start(Stage stage) throws Exception {
-        showView(stage, "main");
+        application = showView(stage, "main", (root, reloader) -> new ApplicationPOM(root, reloader));
     }
 
     @Test
     void navigationLoadsTheSelectedViewController() {
-        StackPane contentArea = lookup("#contentArea").query();
-        assertLoadedController(contentArea, "org.fintrax.ui.controller.BankAccountsController");
+        assertTrue(application.isControllerLoaded("org.fintrax.ui.controller.BankAccountsController"));
 
         Map<String, String> navigationTargets = Map.of(
-                "#bankAccountsButton", "org.fintrax.ui.controller.BankAccountsController",
-                "#transactionsButton", "org.fintrax.ui.controller.TransactionsController",
-                "#classificationsButton", "org.fintrax.ui.controller.ClassificationsController",
-                "#rulesButton", "org.fintrax.ui.controller.RulesController",
-                "#activityLogButton", "org.fintrax.ui.controller.ActivityLogController",
-                "#settingsButton", "org.fintrax.ui.controller.SettingsController");
+                "bankAccountsButton", "org.fintrax.ui.controller.BankAccountsController",
+                "transactionsButton", "org.fintrax.ui.controller.TransactionsController",
+                "classificationsButton", "org.fintrax.ui.controller.ClassificationsController",
+                "rulesButton", "org.fintrax.ui.controller.RulesController",
+                "activityLogButton", "org.fintrax.ui.controller.ActivityLogController",
+                "settingsButton", "org.fintrax.ui.controller.SettingsController");
+        var menu = application.menu();
         for (Map.Entry<String, String> target : navigationTargets.entrySet()) {
-            Button navigationButton = lookup(target.getKey()).query();
-            interact(navigationButton::fire);
-            assertLoadedController(contentArea, target.getValue());
-            assertTrue(navigationButton.getStyleClass().contains("active"));
+            menu.clickMenuItem(target.getKey());
+            assertTrue(application.isControllerLoaded(target.getValue()));
+            assertTrue(menu.isActive(target.getKey()));
         }
     }
 
     @Test
     void transactionViewsUseViewSpecificDefaultRangesWhenNoneAreSaved() {
         LocalDate today = LocalDate.now();
-        for (String navigationButton : List.of("#transactionsButton", "#classificationsButton")) {
-            interact(lookup(navigationButton).<Button>query()::fire);
-            assertDateFilter("THIS_YEAR", LocalDate.of(today.getYear(), 1, 1),
+        TransactionViewPOM transactions = application.menu().clickMenuItemTransactions();
+        assertDateFilter(transactions.search(), "THIS_YEAR", LocalDate.of(today.getYear(), 1, 1),
                     LocalDate.of(today.getYear(), 12, 31));
-        }
-        interact(lookup("#rulesButton").<Button>query()::fire);
-        assertDateFilter("ALL_TIME", null, null);
+        ClassificationsViewPOM classifications = application.menu().openClassifications();
+        assertDateFilter(classifications.filters(), "THIS_YEAR", LocalDate.of(today.getYear(), 1, 1),
+                LocalDate.of(today.getYear(), 12, 31));
+        RulesViewPOM rules = application.menu().openRules();
+        assertDateFilter(rules.filters(), "ALL_TIME", null, null);
     }
 
     @Test
@@ -105,155 +92,102 @@ class NavigationTest extends AbstractUITest {
                 List.of(RuleAction.builder().actionType(ActionType.ASSIGN_CATEGORY)
                         .categoryId(category.getId()).build()));
 
-        interact(lookup("#transactionsButton").<Button>query()::fire);
-        interact(() -> {
-            lookup("#searchField").<TextField>query().setText("transaction filter " + suffix);
-            lookup("#minAmountField").<TextField>query().setText("12.50");
-            lookup("#maxAmountField").<TextField>query().setText("250.00");
-            ComboBox<?> datePresets = lookup("#datePresetFilter").query();
-            int customPresetIndex = datePresets.getItems().stream()
-                    .filter(preset -> "CUSTOM".equals(preset.toString()))
-                    .mapToInt(datePresets.getItems()::indexOf).findFirst().orElseThrow();
-            datePresets.getSelectionModel().select(customPresetIndex);
-            lookup("#fromDateFilter").<DatePicker>query().setValue(LocalDate.of(2025, 2, 1));
-            lookup("#toDateFilter").<DatePicker>query().setValue(LocalDate.of(2025, 2, 28));
-            lookup("#toggleAdditionalFiltersButton").<Button>query().fire();
-        });
-        selectCategoryFilter(category.getName());
+        TransactionViewPOM transactionView = application.menu().clickMenuItemTransactions();
+        transactionView.search().search().setText("transaction filter " + suffix);
+        transactionView.search().setMinAmount(new BigDecimal("12.50"))
+                .setMaxAmount(new BigDecimal("250.00"))
+                .setDatePreset("CUSTOM")
+                .setDateRange(LocalDate.of(2025, 2, 1), LocalDate.of(2025, 2, 28))
+                .expand()
+                .selectCategory(category.getName());
 
-        interact(lookup("#classificationsButton").<Button>query()::fire);
-        TreeView<String> classificationTree = lookup("#classificationTree").query();
-        TreeItem<String> categoriesRoot = classificationTree.getRoot().getChildren().stream()
-                .filter(item -> I18n.get("classifications.categoriesRoot").equals(item.getValue()))
-                .findFirst().orElseThrow();
-        TreeItem<String> categoryItem = categoriesRoot.getChildren().stream()
-                .filter(item -> category.getName().equals(item.getValue()))
-                .findFirst().orElseThrow();
-        interact(() -> {
-            lookup("#searchField").<TextField>query().setText("classification filter " + suffix);
-            classificationTree.getSelectionModel().select(categoryItem);
-            selectDatePreset("PREVIOUS_YEAR");
-        });
+        ClassificationsViewPOM classifications = application.menu().openClassifications();
+        classifications.filters().search().setText("classification filter " + suffix);
+        classifications.categoryTree().selectCategory(category.getName());
+        classifications.filters().setDatePreset("PREVIOUS_YEAR");
 
-        interact(lookup("#rulesButton").<Button>query()::fire);
-        interact(() -> {
-            lookup("#searchField").<TextField>query().setText("rules transaction filter " + suffix);
-            lookup("#ruleSearchField").<TextField>query().setText(ruleName);
-            TableView<Rule> ruleTable = lookup("#ruleTable").query();
-            Rule displayedRule = ruleTable.getItems().stream()
-                    .filter(candidate -> rule.getId().equals(candidate.getId()))
-                    .findFirst().orElseThrow();
-            ruleTable.getSelectionModel().select(displayedRule);
-            selectDatePreset("THIS_MONTH");
-        });
+        RulesViewPOM rules = application.menu().openRules();
+        rules.filters().search().setText("rules transaction filter " + suffix);
+        rules.ruleSearch().setText(ruleName);
+        rules.selectRule(rule.getId()).filters().setDatePreset("THIS_MONTH");
 
-        interact(lookup("#transactionsButton").<Button>query()::fire);
-        assertEquals("transaction filter " + suffix, lookup("#searchField").<TextField>query().getText());
-        assertEquals("12.50", lookup("#minAmountField").<TextField>query().getText());
-        assertEquals("250.00", lookup("#maxAmountField").<TextField>query().getText());
-        assertEquals(category.getName(), lookup("#categoryFilter").<Button>query().getText());
-        assertEquals("CUSTOM", lookup("#datePresetFilter").<ComboBox<?>>query().getValue().toString());
-        assertEquals(LocalDate.of(2025, 2, 1), lookup("#fromDateFilter").<DatePicker>query().getValue());
-        assertEquals(LocalDate.of(2025, 2, 28), lookup("#toDateFilter").<DatePicker>query().getValue());
-        assertTrue(lookup("#additionalFilters").query().isVisible());
+        transactionView = application.menu().clickMenuItemTransactions();
+        FilterPanelPOM transactionFilters = transactionView.search();
+        assertEquals("transaction filter " + suffix, transactionFilters.search().getText());
+        assertEquals("12.50", transactionFilters.minAmountText());
+        assertEquals("250.00", transactionFilters.maxAmountText());
+        assertEquals(category.getName(), transactionFilters.categoryFilterText());
+        assertEquals("CUSTOM", transactionFilters.datePreset());
+        assertEquals(LocalDate.of(2025, 2, 1), transactionFilters.fromDate());
+        assertEquals(LocalDate.of(2025, 2, 28), transactionFilters.toDate());
+        assertTrue(transactionFilters.isExpanded());
 
-        interact(lookup("#classificationsButton").<Button>query()::fire);
-        TreeView<String> restoredClassificationTree = lookup("#classificationTree").query();
-        assertEquals("classification filter " + suffix, lookup("#searchField").<TextField>query().getText());
-        assertEquals(category.getName(), restoredClassificationTree.getSelectionModel()
-                .getSelectedItem().getValue());
-        assertDateFilter("PREVIOUS_YEAR", LocalDate.of(today.getYear() - 1, 1, 1),
+        classifications = application.menu().openClassifications();
+        assertEquals("classification filter " + suffix, classifications.filters().search().getText());
+        assertEquals(category.getName(), classifications.categoryTree().selectedItem().getValue());
+        assertDateFilter(classifications.filters(), "PREVIOUS_YEAR", LocalDate.of(today.getYear() - 1, 1, 1),
                 LocalDate.of(today.getYear() - 1, 12, 31));
 
-        interact(lookup("#rulesButton").<Button>query()::fire);
-        assertEquals("rules transaction filter " + suffix, lookup("#searchField").<TextField>query().getText());
-        assertEquals(ruleName, lookup("#ruleSearchField").<TextField>query().getText());
-        assertEquals(rule.getId(), lookup("#ruleTable").<TableView<Rule>>query()
-                .getSelectionModel().getSelectedItem().getId());
-        assertDateFilter("THIS_MONTH", today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth()));
+        rules = application.menu().openRules();
+        assertEquals("rules transaction filter " + suffix, rules.filters().search().getText());
+        assertEquals(ruleName, rules.ruleSearch().getText());
+        assertEquals(rule.getId(), rules.selectedRuleId());
+        assertDateFilter(rules.filters(), "THIS_MONTH", today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth()));
     }
 
-    private void selectCategoryFilter(String categoryName) throws Exception {
-        Button categoryFilter = lookup("#categoryFilter").query();
-        interact(categoryFilter::fire);
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> lookup("#searchableDropdownPicker").tryQuery().isPresent());
-        TextField search = lookup("#pickerSearch").query();
-        ListView<?> options = lookup("#pickerList").query();
-        interact(() -> search.setText(categoryName));
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> options.getItems().size() == 1);
-        interact(() -> Event.fireEvent(search, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
-                false, false, false, false)));
-    }
-
-    private void assertDateFilter(String preset, LocalDate fromDate, LocalDate toDate) {
-        assertEquals(preset, lookup("#datePresetFilter").<ComboBox<?>>query().getValue().toString());
-        assertEquals(fromDate, lookup("#fromDateFilter").<DatePicker>query().getValue());
-        assertEquals(toDate, lookup("#toDateFilter").<DatePicker>query().getValue());
-    }
-
-    private void selectDatePreset(String presetName) {
-        ComboBox<?> presets = lookup("#datePresetFilter").query();
-        int presetIndex = presets.getItems().stream()
-                .filter(preset -> presetName.equals(preset.toString()))
-                .mapToInt(presets.getItems()::indexOf)
-                .findFirst().orElseThrow();
-        presets.getSelectionModel().select(presetIndex);
-    }
-
-    private void assertLoadedController(StackPane contentArea, String controllerClassName) {
-        assertEquals(1, contentArea.getChildren().size());
-        assertTrue(contentArea.getChildren().getFirst().getProperties().containsKey(controllerClassName));
+    private void assertDateFilter(FilterPanelPOM filters, String preset, LocalDate fromDate, LocalDate toDate) {
+        assertEquals(preset, filters.datePreset());
+        assertEquals(fromDate, filters.fromDate());
+        assertEquals(toDate, filters.toDate());
     }
 
     @Test
     void sidebarToggleShowsIconsWithoutLabelsAndRestoresThem() {
-        VBox sidebar = lookup("#sidebar").query();
-        Button toggleButton = lookup("#toggleSidebarButton").query();
-        double initialWidth = sidebar.getPrefWidth();
+        var menu = application.menu();
+        double initialWidth = menu.getWidth();
         assertEquals(200.0, initialWidth);
 
-        interact(toggleButton::fire);
-        assertEquals(60.0, sidebar.getPrefWidth());
+        menu.toggleSidebar();
+        assertEquals(60.0, menu.getWidth());
+        assertTrue(menu.isCollapsed());
 
         Map<String, String> navigationLabels = Map.of(
-                "#bankAccountsButton", "view.bankAccounts",
-                "#transactionsButton", "view.transactions",
-                "#classificationsButton", "view.classifications",
-                "#rulesButton", "view.rules",
-                "#activityLogButton", "view.activityLog",
-                "#settingsButton", "view.settings");
+                "bankAccountsButton", "view.bankAccounts",
+                "transactionsButton", "view.transactions",
+                "classificationsButton", "view.classifications",
+                "rulesButton", "view.rules",
+                "activityLogButton", "view.activityLog",
+                "settingsButton", "view.settings");
         for (Map.Entry<String, String> entry : navigationLabels.entrySet()) {
-            Button button = lookup(entry.getKey()).query();
-            assertEquals("", button.getText());
-            assertEquals(I18n.get(entry.getValue()), button.getAccessibleText());
-            assertEquals(I18n.get(entry.getValue()), button.getTooltip().getText());
-            assertTrue(button.getGraphic() instanceof FontIcon);
+            assertEquals("", menu.buttonText(entry.getKey()));
+            assertEquals(I18n.get(entry.getValue()), menu.accessibleText(entry.getKey()));
+            assertEquals(I18n.get(entry.getValue()), menu.tooltipText(entry.getKey()));
+            assertTrue(menu.hasIconGraphic(entry.getKey()));
         }
 
-        interact(toggleButton::fire);
-        assertEquals(200.0, sidebar.getPrefWidth());
+        menu.toggleSidebar();
+        assertEquals(200.0, menu.getWidth());
+        assertFalse(menu.isCollapsed());
         for (Map.Entry<String, String> entry : navigationLabels.entrySet()) {
-            Button button = lookup(entry.getKey()).query();
-            assertEquals(I18n.get(entry.getValue()), button.getText());
-            assertNull(button.getTooltip());
+            assertEquals(I18n.get(entry.getValue()), menu.buttonText(entry.getKey()));
+            assertNull(menu.tooltipText(entry.getKey()));
         }
     }
 
     @Test
     void themeSwitchingUpdatesSceneThemeClass() {
-        Scene scene = lookup("#rootPane").query().getScene();
+        Scene scene = application.scene();
 
         interact(() -> FintraxUI.applyTheme(scene, "light"));
-        assertFalse(scene.getRoot().getStyleClass().contains("theme-dark"));
+        assertFalse(application.isDarkTheme());
 
         interact(() -> FintraxUI.applyTheme(scene, "dark"));
-        assertTrue(scene.getRoot().getStyleClass().contains("theme-dark"));
+        assertTrue(application.isDarkTheme());
     }
 
     @Test
     void themeSwitchingWorksWhenEventThreadHasNoContextClassLoader() {
-        Scene scene = lookup("#rootPane").query().getScene();
+        Scene scene = application.scene();
 
         interact(() -> {
             Thread eventThread = Thread.currentThread();
@@ -262,7 +196,7 @@ class NavigationTest extends AbstractUITest {
             try {
                 assertDoesNotThrow(() -> FintraxUI.applyTheme(scene, "dark"));
                 assertNull(eventThread.getContextClassLoader(), "theme switch should restore the event thread loader");
-                assertTrue(scene.getRoot().getStyleClass().contains("theme-dark"));
+                assertTrue(application.isDarkTheme());
             } finally {
                 eventThread.setContextClassLoader(originalClassLoader);
             }
@@ -271,7 +205,7 @@ class NavigationTest extends AbstractUITest {
 
     @Test
     void newDialogsInheritCurrentThemeAndFintraxStyles() {
-        Scene scene = lookup("#rootPane").query().getScene();
+        Scene scene = application.scene();
         interact(() -> FintraxUI.applyTheme(scene, "dark"));
         DialogPane[] pane = new DialogPane[1];
         interact(() -> {
@@ -287,17 +221,17 @@ class NavigationTest extends AbstractUITest {
     @Test
     void navigationButtonsKeepLocalizedLabelsAlongsideFeatherIcons() {
         Map<String, String> navigationLabels = Map.of(
-                "#bankAccountsButton", "view.bankAccounts",
-                "#transactionsButton", "view.transactions",
-                "#classificationsButton", "view.classifications",
-                "#rulesButton", "view.rules",
-                "#activityLogButton", "view.activityLog",
-                "#settingsButton", "view.settings");
+                "bankAccountsButton", "view.bankAccounts",
+                "transactionsButton", "view.transactions",
+                "classificationsButton", "view.classifications",
+                "rulesButton", "view.rules",
+                "activityLogButton", "view.activityLog",
+                "settingsButton", "view.settings");
 
+        var menu = application.menu();
         for (Map.Entry<String, String> entry : navigationLabels.entrySet()) {
-            Button button = lookup(entry.getKey()).query();
-            assertEquals(I18n.get(entry.getValue()), button.getText());
-            assertTrue(button.getGraphic() instanceof FontIcon);
+            assertEquals(I18n.get(entry.getValue()), menu.buttonText(entry.getKey()));
+            assertTrue(menu.hasIconGraphic(entry.getKey()));
         }
     }
 
@@ -316,34 +250,24 @@ class NavigationTest extends AbstractUITest {
                     .amount(new BigDecimal("20.00"))
                     .build());
         });
-        interact(lookup("#transactionsButton").<Button>query()::fire);
-        TableView<?> table = lookup("#transactionTable").query();
+        TransactionViewPOM transactions = application.menu().clickMenuItemTransactions();
+        TransactionTablePOM table = transactions.table();
         Color[] borderColors = new Color[4];
         Color[] stripedSelectionColors = new Color[2];
 
         for (int themeIndex = 0; themeIndex < 2; themeIndex++) {
             String theme = themeIndex == 0 ? "light" : "dark";
             int colorIndex = themeIndex * 2;
-            interact(() -> {
-                FintraxUI.applyTheme(table.getScene(), theme);
-                table.getScene().getRoot().applyCss();
-                table.getScene().getRoot().layout();
-                table.getSelectionModel().clearSelection();
-                table.getSelectionModel().select(1);
-                table.getScene().getRoot().applyCss();
-                table.getScene().getRoot().layout();
-                stripedSelectionColors[colorIndex / 2] = rowBackground(table, 1);
-                assertEquals(Color.WHITE, amountCellTextColor(table, 1, "amount-positive"),
-                        "positive amount text should be white in selected rows");
-                table.getSelectionModel().clearSelection();
-                table.getSelectionModel().select(0);
-                table.getScene().getRoot().applyCss();
-                table.getScene().getRoot().layout();
-                assertEquals(Color.WHITE, amountCellTextColor(table, 0, "amount-negative"),
-                        "negative amount text should be white in selected rows");
-                borderColors[colorIndex] = rightBorderColor(table, 0);
-                borderColors[colorIndex + 1] = rightBorderColor(table, 1);
-            });
+            application.applyTheme(theme);
+            table.clearSelection().selectRow(1).layout();
+            stripedSelectionColors[colorIndex / 2] = table.rowBackgroundColor(1);
+            assertEquals(Color.WHITE, table.cellTextColor(1, "amount-positive"),
+                    "positive amount text should be white in selected rows");
+            table.clearSelection().selectRow(0).layout();
+            assertEquals(Color.WHITE, table.cellTextColor(0, "amount-negative"),
+                    "negative amount text should be white in selected rows");
+            borderColors[colorIndex] = table.rightBorderColor(0);
+            borderColors[colorIndex + 1] = table.rightBorderColor(1);
             Color expectedSelectionColor = themeIndex == 0 ? Color.web("#0969da") : Color.web("#1f6feb");
             assertEquals(expectedSelectionColor, stripedSelectionColors[themeIndex],
                     "striped selected row should use a dark accent fill in " + theme + " theme");
@@ -354,72 +278,19 @@ class NavigationTest extends AbstractUITest {
 
     @Test
     void changingThemeFromSettingsUpdatesTheOpenWindowImmediately() {
-        StackPane contentArea = lookup("#contentArea").query();
-        Color previousBackground = firstBackgroundFill(contentArea).getFill() instanceof Color color
-                ? color
-                : null;
+        var settings = application.menu().openSettings();
+        var previousBackground = application.contentBackground();
         assertNotNull(previousBackground);
 
-        interact(lookup("#settingsButton").<Button>query()::fire);
-        ComboBox<String> themeCombo = lookup("#themeCombo").query();
         for (String theme : new String[]{"Dark", "Light", "Dark"}) {
-            interact(() -> themeCombo.setValue(theme));
-            interact(() -> {
-                contentArea.applyCss();
-                contentArea.layout();
-            });
-
-            Color currentBackground = (Color) firstBackgroundFill(contentArea).getFill();
+            settings.setTheme(theme);
+            var currentBackground = application.contentBackground();
             assertNotEquals(previousBackground, currentBackground,
                     "content surface should update immediately after switching to " + theme);
             boolean darkTheme = "Dark".equals(theme);
-            assertEquals(darkTheme,
-                    contentArea.getScene().getRoot().getStyleClass().contains("theme-dark"));
+            assertEquals(darkTheme, application.isDarkTheme());
             previousBackground = currentBackground;
         }
-    }
-
-    private BackgroundFill firstBackgroundFill(Region node) {
-        return node.getBackground().getFills().getFirst();
-    }
-
-    private Color rightBorderColor(TableView<?> table, int rowIndex) {
-        TableRow<?> row = table.lookupAll(".table-row-cell").stream()
-                .filter(TableRow.class::isInstance)
-                .map(node -> (TableRow<?>) node)
-                .filter(candidate -> !candidate.isEmpty() && candidate.getIndex() == rowIndex)
-                .findFirst()
-                .orElseThrow();
-        TableCell<?, ?> cell = (TableCell<?, ?>) row.lookup(".table-cell");
-        assertNotNull(cell);
-        assertNotNull(cell.getBorder());
-        return (Color) cell.getBorder().getStrokes().getFirst().getRightStroke();
-    }
-
-    private Color rowBackground(TableView<?> table, int rowIndex) {
-        TableRow<?> row = table.lookupAll(".table-row-cell").stream()
-                .filter(TableRow.class::isInstance)
-                .map(node -> (TableRow<?>) node)
-                .filter(candidate -> !candidate.isEmpty() && candidate.getIndex() == rowIndex)
-                .findFirst()
-                .orElseThrow();
-        return (Color) row.getBackground().getFills().getLast().getFill();
-    }
-
-    private Color amountCellTextColor(TableView<?> table, int rowIndex, String amountStyleClass) {
-        TableRow<?> row = table.lookupAll(".table-row-cell").stream()
-                .filter(TableRow.class::isInstance)
-                .map(node -> (TableRow<?>) node)
-                .filter(candidate -> !candidate.isEmpty() && candidate.getIndex() == rowIndex)
-                .findFirst()
-                .orElseThrow();
-        TableCell<?, ?> amountCell = row.lookupAll(".table-cell").stream()
-                .filter(TableCell.class::isInstance)
-                .map(node -> (TableCell<?, ?>) node)
-                .filter(cell -> cell.getStyleClass().contains(amountStyleClass))
-                .findFirst()
-                .orElseThrow();
-        return amountCell.getTextFill() instanceof Color color ? color : null;
     }
 
 }

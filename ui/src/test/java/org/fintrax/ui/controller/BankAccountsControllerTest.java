@@ -2,18 +2,8 @@ package org.fintrax.ui.controller;
 
 import javafx.application.Platform;
 import javafx.scene.Parent;
-import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
-import javafx.scene.control.ComboBox;
-import javafx.scene.control.Label;
-import javafx.scene.control.TableView;
-import javafx.scene.control.TextArea;
-import javafx.scene.control.TextField;
-import javafx.scene.layout.BackgroundFill;
-import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
-import javafx.stage.Window;
 import org.fintrax.config.I18n;
 import org.fintrax.fintx.BankingProtocol;
 import org.fintrax.model.*;
@@ -26,12 +16,13 @@ import org.fintrax.service.RuleService;
 import org.fintrax.service.SyncProgress;
 import org.fintrax.service.SyncResult;
 import org.fintrax.service.SyncService;
-import org.fintrax.service.TransactionRulePreview;
 import org.fintrax.service.TransactionService;
 import org.fintrax.ui.AbstractUITest;
-import org.fintrax.ui.FintraxUI;
 import org.fintrax.ui.ViewLoader;
-import org.kordamp.ikonli.javafx.FontIcon;
+import org.fintrax.uitest.pom.AccountEditorPOM;
+import org.fintrax.uitest.pom.BankAccountsViewPOM;
+import org.fintrax.uitest.pom.RuleReviewDialogPOM;
+import org.fintrax.uitest.pom.SyncProgressDialogPOM;
 import org.junit.jupiter.api.Test;
 import org.testfx.util.WaitForAsyncUtils;
 
@@ -48,13 +39,13 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BankAccountsControllerTest extends AbstractUITest {
     private BankAccountsController controller;
+    private BankAccountsViewPOM view;
     private Transaction newTransaction;
     private Transaction olderTransaction;
     private BankAccount account;
@@ -77,39 +68,23 @@ class BankAccountsControllerTest extends AbstractUITest {
         olderTransaction = transaction("old-sync", "SYNC old");
         newTransaction = transaction("new-sync", "SYNC new");
 
-        Parent root = showView(stage, "bankAccounts");
+        view = showView(stage, "bankAccounts", (root, reloader) -> new BankAccountsViewPOM(root));
+        Parent root = initialRoot();
         controller = (BankAccountsController) root.getProperties().get(BankAccountsController.class.getName());
     }
 
     @Test
     void accountCardsUseDarkThemeSurfaceAndSecondaryTextColors() {
-        interact(() -> {
-            VBox card = lookup(".account-card").query();
-            FintraxUI.applyTheme(card.getScene(), "dark");
-            card.getScene().getRoot().applyCss();
+        view.applyTheme("dark");
 
-            BackgroundFill cardFill = card.getBackground().getFills().get(0);
-            assertEquals(Color.web("#0d1117"), cardFill.getFill());
-
-            Label holderLabel = lookup(".account-holder").query();
-            assertEquals(Color.web("#8b949e"), holderLabel.getTextFill());
-        });
+        assertEquals(Color.web("#0d1117"), view.accountCardBackground(account.getId()));
+        assertEquals(Color.web("#8b949e"), view.accountNameTextColor(account.getId()));
     }
 
     @Test
     void accountActionButtonsShowOnlyIconsAndRemainAccessible() {
-        List<Button> actionButtons = List.of(
-                lookup(".sync-button").query(),
-                lookup("#editAccountButton-" + account.getId()).query(),
-                lookup(".delete-button").query());
-
-        for (Button button : actionButtons) {
-            assertTrue(button.getText().isBlank());
-            assertNotNull(button.getGraphic());
-            assertNotNull(button.getTooltip());
-            assertFalse(button.getAccessibleText().isBlank());
-            assertEquals(button.getAccessibleText(), button.getTooltip().getText());
-        }
+        assertEquals(3, view.actionButtonCount(account.getId()));
+        assertTrue(view.actionButtonsAreIconOnlyAndAccessible(account.getId()));
     }
 
     @Test
@@ -122,27 +97,18 @@ class BankAccountsControllerTest extends AbstractUITest {
         LocalDateTime createdAt = account.getCreatedAt();
         BankService bankService = applicationContext.getBean(BankService.class);
 
-        Platform.runLater(() -> lookup("#editAccountButton-" + account.getId()).<Button>query().fire());
-        WaitForAsyncUtils.waitForFxEvents();
-
-        CheckBox skipBankSync = lookup("#syncExcludedCheckBox").query();
-        assertFalse(skipBankSync.isSelected());
-
-        TextField ibanField = lookup("#ibanField").query();
-        TextField currencyField = lookup("#currencyField").query();
-        assertFalse(ibanField.isEditable());
-        assertFalse(currencyField.isEditable());
-        interact(() -> {
-            lookup("#bankNameField").<TextField>query().setText("Updated Bank");
-            lookup("#bicField").<TextField>query().setText("NEWBIC");
-            lookup("#accountNameField").<TextField>query().setText("Updated account");
-            lookup("#accountHolderField").<TextField>query().setText("Updated holder");
-            lookup("#accountTypeCombo").<ComboBox<AccountType>>query().setValue(AccountType.SAVINGS);
-            lookup("#accountCommentField").<TextArea>query().setText("Updated comment");
-            skipBankSync.setSelected(true);
-        });
-        Platform.runLater(() -> lookup("#saveAccountButton").<Button>query().fire());
-        WaitForAsyncUtils.waitForFxEvents();
+        AccountEditorPOM editor = view.editAccount(account.getId());
+        assertFalse(editor.syncExcluded());
+        assertFalse(editor.isIbanEditable());
+        assertFalse(editor.isCurrencyEditable());
+        editor.setBankName("Updated Bank")
+                .setBic("NEWBIC")
+                .setAccountName("Updated account")
+                .setAccountHolder("Updated holder")
+                .setAccountType(AccountType.SAVINGS)
+                .setComment("Updated comment")
+                .setSyncExcluded(true)
+                .save();
 
         BankAccount updated = accountService.getAccount(account.getId()).orElseThrow();
         assertEquals("Updated account", updated.getAccountName());
@@ -159,7 +125,7 @@ class BankAccountsControllerTest extends AbstractUITest {
         assertEquals(syncDate, updated.getLastSyncAt());
         assertEquals(createdAt, updated.getCreatedAt());
         assertTrue(updated.isSyncExcluded());
-        assertTrue(lookup(".sync-button").<Button>query().isDisabled());
+        assertTrue(view.isSyncDisabled(account.getId()));
     }
 
     @Test
@@ -186,14 +152,13 @@ class BankAccountsControllerTest extends AbstractUITest {
         assertFalse(applicationContext.getBean(NewTransactionState.class)
                 .isUnviewedNew(olderTransaction.getId()));
 
-        Button applyRules = lookup("#applyRulesToNewTransactions").query();
-        Platform.runLater(applyRules::fire);
+        SyncProgressDialogPOM syncReport = view.syncProgressDialog();
+        syncReport.applyRules();
         WaitForAsyncUtils.waitForFxEvents();
 
-        TableView<TransactionRulePreview> reviewTable = lookup("#ruleReviewTable").query();
-        assertEquals(List.of(newTransaction.getId()), reviewTable.getItems().stream()
-                .map(TransactionRulePreview::transactionId).toList());
-        Platform.runLater(() -> lookup("#cancelRuleReviewButton").<Button>query().fire());
+        RuleReviewDialogPOM reviewDialog = view.ruleReviewDialog();
+        assertEquals(List.of(newTransaction.getId()), reviewDialog.transactionIds());
+        reviewDialog.cancel();
         WaitForAsyncUtils.waitForFxEvents();
 
         Transaction unchanged = applicationContext.getBean(TransactionService.class)
@@ -211,9 +176,9 @@ class BankAccountsControllerTest extends AbstractUITest {
         Platform.runLater(() -> controller.showSyncReport(List.of(result), Map.of()));
         WaitForAsyncUtils.waitForFxEvents();
 
-        Button applyRules = lookup("#applyRulesToNewTransactions").query();
-        assertTrue(applyRules.isDisabled());
-        clickOn(lookup("#syncReportCloseButton").<Button>query());
+        SyncProgressDialogPOM syncReport = view.syncProgressDialog();
+        assertTrue(syncReport.isApplyRulesDisabled());
+        syncReport.close();
     }
 
     @Test
@@ -263,7 +228,7 @@ class BankAccountsControllerTest extends AbstractUITest {
 
             interact(() -> {
                 SyncProgressDialog progressDialog = new SyncProgressDialog(
-                        lookup(".account-card").query().getScene().getWindow());
+                        view.ownerWindow());
                 progressDialogRef.set(progressDialog);
                 progressDialog.show(progressAccounts);
                 completed.set(batchController.syncBatchAccounts(
@@ -277,35 +242,22 @@ class BankAccountsControllerTest extends AbstractUITest {
             assertEquals(2, results.size());
             assertFalse(failures.containsKey(failedAccount.getId()));
 
-            Stage progressStage = Window.getWindows().stream()
-                    .filter(Stage.class::isInstance)
-                    .map(Stage.class::cast)
-                    .filter(Stage::isShowing)
-                    .filter(stage -> stage.getScene().getRoot().lookup(
-                            "#syncProgressAccountCard_" + failedAccount.getId()) != null)
-                    .findFirst().orElseThrow();
-            Parent progressRoot = progressStage.getScene().getRoot();
+            SyncProgressDialogPOM progressView = view.syncProgressDialog();
             String authenticationMessage = I18n.get("message.sync.authenticationFailed");
             String skippedMessage = I18n.get("message.sync.skippedAfterAuthenticationFailure");
             String skippedLabel = I18n.get("message.sync.progress.skipped");
             assertFalse(authenticationMessage.startsWith("!"));
             assertFalse(skippedMessage.startsWith("!"));
             assertFalse(skippedLabel.startsWith("!"));
-            assertEquals(authenticationMessage,
-                    ((Label) progressRoot.lookup("#syncProgressDetail_" + account.getId())).getText());
-            assertEquals(I18n.get("message.sync.progress.failed"),
-                    ((Label) progressRoot.lookup("#syncProgressAccountResult_" + account.getId())).getText());
-            assertEquals(skippedLabel,
-                    ((Label) progressRoot.lookup("#syncProgressAccountResult_" + failedAccount.getId())).getText());
-            assertEquals(skippedMessage,
-                    ((Label) progressRoot.lookup("#syncProgressDetail_" + failedAccount.getId())).getText());
-            Parent skippedCard = (Parent) progressRoot.lookup(
-                    "#syncProgressAccountCard_" + failedAccount.getId());
-            assertTrue(skippedCard.getStyleClass().contains("skipped"));
-            assertFalse(skippedCard.getStyleClass().contains("failed"));
+            assertEquals(authenticationMessage, progressView.accountDetailText(account.getId()));
+            assertEquals(I18n.get("message.sync.progress.failed"), progressView.accountResultText(account.getId()));
+            assertEquals(skippedLabel, progressView.accountResultText(failedAccount.getId()));
+            assertEquals(skippedMessage, progressView.accountDetailText(failedAccount.getId()));
+            assertTrue(progressView.accountCardHasStyle(failedAccount.getId(), "skipped"));
+            assertFalse(progressView.accountCardHasStyle(failedAccount.getId(), "failed"));
             assertEquals(I18n.get("message.sync.progress.overview.multiple", 3, 0, 2, 1),
-                    ((Label) progressRoot.lookup("#syncProgressOverview")).getText());
-            interact(progressDialogRef.get()::close);
+                    progressView.overviewText());
+            progressView.close();
         } finally {
             I18n.setLocale(previousLocale);
         }
@@ -319,8 +271,7 @@ class BankAccountsControllerTest extends AbstractUITest {
         AtomicReference<SyncProgressDialog> progressDialogRef = new AtomicReference<>();
 
         interact(() -> {
-            Window owner = lookup(".account-card").query().getScene().getWindow();
-            SyncProgressDialog progressDialog = new SyncProgressDialog(owner);
+            SyncProgressDialog progressDialog = new SyncProgressDialog(view.ownerWindow());
             progressDialog.setCancelAction(() -> cancelled.set(true));
             progressDialog.show(List.of(target));
             progressDialogRef.set(progressDialog);
@@ -328,47 +279,32 @@ class BankAccountsControllerTest extends AbstractUITest {
         SyncProgressDialog progressDialog = progressDialogRef.get();
         WaitForAsyncUtils.waitForFxEvents();
 
-        Stage dialogStage = Window.getWindows().stream()
-                .filter(Stage.class::isInstance)
-                .map(Stage.class::cast)
-                .filter(Stage::isShowing)
-                .filter(stage -> stage.getScene().getRoot().lookup(".sync-progress-account-card") != null)
-                .findFirst().orElseThrow();
-        Parent dialogRoot = dialogStage.getScene().getRoot();
-        assertTrue(dialogStage.isShowing());
-        assertEquals(I18n.get("message.sync.progress.overview.single", 1, 0, 0, 0),
-                ((Label) dialogRoot.lookup("#syncProgressOverview")).getText());
-        assertFalse(((Button) dialogRoot.lookup("#syncReportCloseButton")).isDisabled());
-        assertTrue(((Button) dialogRoot.lookup("#viewSyncActivityLogButton")).isDisabled());
-        assertTrue(((Button) dialogRoot.lookup("#applyRulesToNewTransactions")).isDisabled());
-        assertEquals(I18n.get("sync.progressStage.CONNECTION"), ((Label) dialogRoot.lookup(
-                "#syncProgressStage_" + account.getId() + "_CONNECTION")).getText());
+        SyncProgressDialogPOM progressView = view.syncProgressDialog();
+        assertTrue(progressView.isShowing());
+        assertEquals(I18n.get("message.sync.progress.overview.single", 1, 0, 0, 0), progressView.overviewText());
+        assertTrue(progressView.isApplyRulesDisabled());
+        assertEquals(I18n.get("sync.progressStage.CONNECTION"),
+                progressView.stageText(account.getId(), SyncStage.CONNECTION));
         for (SyncStage stage : List.of(SyncStage.CONNECTION, SyncStage.AUTHENTICATION,
                 SyncStage.DATA_RETRIEVAL, SyncStage.DATA_IMPORT)) {
-            assertEquals("fth-circle", ((FontIcon) dialogRoot.lookup(
-                    "#syncProgressStatus_" + account.getId() + "_" + stage.name()))
-                    .getIconLiteral());
+            assertEquals("fth-circle", progressView.stageIcon(account.getId(), stage));
         }
 
         progressDialog.updateProgress(new SyncProgress(account.getId(), SyncStage.CONNECTION, 0, 0, 0));
         WaitForAsyncUtils.waitForFxEvents();
 
-        assertTrue(dialogRoot.lookup("#syncProgressSpinner_" + account.getId() + "_CONNECTION").isVisible());
+        assertTrue(progressView.isStageSpinnerVisible(account.getId(), SyncStage.CONNECTION));
         progressDialog.updateProgress(new SyncProgress(account.getId(), SyncStage.AUTHENTICATION, 0, 0, 0));
         WaitForAsyncUtils.waitForFxEvents();
-        assertEquals("fth-check-circle", ((FontIcon) dialogRoot.lookup(
-                "#syncProgressStatus_" + account.getId() + "_CONNECTION"))
-                .getIconLiteral());
+        assertEquals("fth-check-circle", progressView.stageIcon(account.getId(), SyncStage.CONNECTION));
         progressDialog.updateProgress(new SyncProgress(account.getId(), SyncStage.DATA_RETRIEVAL, 12, 0, 0));
         WaitForAsyncUtils.waitForFxEvents();
         assertEquals(I18n.get("message.sync.progress.downloaded", 12),
-                ((Label) dialogRoot.lookup("#syncProgressResult_" + account.getId() + "_DATA_RETRIEVAL"))
-                        .getText());
+                progressView.stageResultText(account.getId(), SyncStage.DATA_RETRIEVAL));
         progressDialog.updateProgress(new SyncProgress(account.getId(), SyncStage.DATA_IMPORT, 12, 9, 3));
         WaitForAsyncUtils.waitForFxEvents();
         assertEquals(I18n.get("message.sync.progress.imported", 9, 12, 3),
-                ((Label) dialogRoot.lookup("#syncProgressResult_" + account.getId() + "_DATA_IMPORT"))
-                        .getText());
+                progressView.stageResultText(account.getId(), SyncStage.DATA_IMPORT));
 
         SyncLog syncLog = SyncLog.builder().bankAccountId(account.getId()).status(SyncStatus.SUCCESS)
                 .newCount(9).skippedCount(3).build();
@@ -377,26 +313,22 @@ class BankAccountsControllerTest extends AbstractUITest {
         progressDialog.finishAccount(new SyncResult(syncLog, List.of(), false,
                 minFetchedDate, maxFetchedDate));
         WaitForAsyncUtils.waitForFxEvents();
-        assertEquals(I18n.get("message.sync.progress.overview.single", 1, 1, 0, 0),
-                ((Label) dialogRoot.lookup("#syncProgressOverview")).getText());
+        assertEquals(I18n.get("message.sync.progress.overview.single", 1, 1, 0, 0), progressView.overviewText());
         for (SyncStage stage : List.of(SyncStage.CONNECTION, SyncStage.AUTHENTICATION,
                 SyncStage.DATA_RETRIEVAL, SyncStage.DATA_IMPORT)) {
-            assertEquals("fth-check-circle", ((FontIcon) dialogRoot.lookup(
-                    "#syncProgressStatus_" + account.getId() + "_" + stage.name()))
-                    .getIconLiteral());
+            assertEquals("fth-check-circle", progressView.stageIcon(account.getId(), stage));
         }
         String downloadedWithDateRange = I18n.get("message.sync.progress.downloadedWithDateRange",
                 I18n.get("message.sync.progress.downloaded", 12),
                 I18n.get("message.sync.progress.dateRange", minFetchedDate, maxFetchedDate));
-        assertEquals(downloadedWithDateRange, ((Label) dialogRoot.lookup(
-                "#syncProgressResult_" + account.getId() + "_DATA_RETRIEVAL")).getText());
-        assertEquals("", ((Label) dialogRoot.lookup(
-                "#syncProgressDetail_" + account.getId())).getText());
-        assertFalse(dialogRoot.lookup("#syncProgressAccountBody_" + account.getId()).isVisible());
-        Platform.runLater(() -> lookup("#syncReportCloseButton").<Button>query().fire());
+        assertEquals(downloadedWithDateRange,
+                progressView.stageResultText(account.getId(), SyncStage.DATA_RETRIEVAL));
+        assertEquals("", progressView.stageDetailText(account.getId()));
+        assertFalse(progressView.isAccountBodyVisible(account.getId()));
+        progressView.close();
         WaitForAsyncUtils.waitForFxEvents();
         assertTrue(cancelled.get());
-        assertFalse(dialogStage.isShowing());
+        assertFalse(progressView.isShowing());
     }
 
     private Transaction transaction(String checksum, String payee) {

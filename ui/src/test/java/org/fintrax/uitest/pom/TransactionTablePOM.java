@@ -19,6 +19,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import javafx.scene.layout.HBox;
+import javafx.scene.paint.Color;
 import org.fintrax.model.Transaction;
 
 import java.util.ArrayList;
@@ -98,6 +99,17 @@ public class TransactionTablePOM extends ViewPOM {
         return this;
     }
 
+    /** Applies CSS and layout after a selection or theme change. */
+    public TransactionTablePOM layout() {
+        interact(() -> {
+            scope().applyCss();
+            scope().layout();
+            table().applyCss();
+            table().layout();
+        });
+        return this;
+    }
+
     /** Returns selected row indices. */
     public List<Integer> selectedRowIndices() {
         return read(() -> List.copyOf(table().getSelectionModel().getSelectedIndices()));
@@ -133,6 +145,38 @@ public class TransactionTablePOM extends ViewPOM {
     public TableRow<Transaction> rowFor(int rowIndex) {
         waitFor(() -> findRow(rowIndex) != null);
         return read(() -> findRow(rowIndex));
+    }
+
+    /** Returns the background color of a rendered transaction row. */
+    public Color rowBackgroundColor(int rowIndex) {
+        return read(() -> {
+            var fill = rowFor(rowIndex).getBackground().getFills().getLast().getFill();
+            return fill instanceof Color color ? color : null;
+        });
+    }
+
+    /** Returns the text color of a row cell carrying the given style class. */
+    public Color cellTextColor(int rowIndex, String styleClass) {
+        return read(() -> {
+            TableRow<Transaction> row = rowFor(rowIndex);
+            TableCell<?, ?> cell = row.lookupAll(".table-cell").stream()
+                    .filter(TableCell.class::isInstance)
+                    .map(node -> (TableCell<?, ?>) node)
+                    .filter(candidate -> candidate.getStyleClass().contains(styleClass))
+                    .findFirst()
+                    .orElseThrow(() -> new ElementNotFoundException(
+                            "No cell with style class '" + styleClass + "' in row " + rowIndex));
+            return cell.getTextFill() instanceof Color color ? color : null;
+        });
+    }
+
+    /** Returns the right border color of the first cell in a rendered row. */
+    public Color rightBorderColor(int rowIndex) {
+        return read(() -> {
+            TableCell<?, ?> cell = cellForRow(rowIndex);
+            if (cell.getBorder() == null) throw new ElementNotFoundException("No cell border in row " + rowIndex);
+            return (Color) cell.getBorder().getStrokes().getFirst().getRightStroke();
+        });
     }
 
     @SuppressWarnings("unchecked")
