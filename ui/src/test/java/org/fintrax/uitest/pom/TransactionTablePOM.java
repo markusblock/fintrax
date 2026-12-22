@@ -20,6 +20,7 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import javafx.scene.layout.HBox;
 import javafx.scene.paint.Color;
+import org.fintrax.config.I18n;
 import org.fintrax.model.Transaction;
 
 import java.util.ArrayList;
@@ -30,6 +31,19 @@ import java.util.List;
  * Scoped to the workspace table via its configured id.
  */
 public class TransactionTablePOM extends ViewPOM {
+    public static final String BOOKING_DATE_COLUMN_ID = "bookingDate";
+    public static final String VALUE_DATE_COLUMN_ID = "valueDate";
+    public static final String PAYEE_COLUMN_ID = "payee";
+    public static final String ACCOUNT_COLUMN_ID = "account";
+    public static final String PURPOSE_COLUMN_ID = "purpose";
+    public static final String AMOUNT_COLUMN_ID = "amount";
+    public static final String BALANCE_COLUMN_ID = "balance";
+    public static final String CATEGORY_COLUMN_ID = "category";
+    public static final String LABELS_COLUMN_ID = "labels";
+
+    private static final List<String> COLUMN_IDS = List.of(
+            BOOKING_DATE_COLUMN_ID, VALUE_DATE_COLUMN_ID, PAYEE_COLUMN_ID, ACCOUNT_COLUMN_ID,
+            PURPOSE_COLUMN_ID, AMOUNT_COLUMN_ID, BALANCE_COLUMN_ID, CATEGORY_COLUMN_ID, LABELS_COLUMN_ID);
 
     private final String tableId;
 
@@ -204,19 +218,27 @@ public class TransactionTablePOM extends ViewPOM {
                 .toList());
     }
 
-    /** Returns whether a column exists with the given heading text. */
-    public boolean hasColumn(String title) {
-        return read(() -> findColumn(title) != null);
+    /** Returns the IDs of data columns in display order. */
+    public List<String> dataColumnIds() {
+        return read(() -> table().getColumns().stream()
+                .filter(column -> !(column.getGraphic() instanceof MenuButton))
+                .map(column -> columnId(column.getText()))
+                .toList());
+    }
+
+    /** Returns whether a column exists with the given column ID. */
+    public boolean hasColumn(String columnId) {
+        return read(() -> findColumn(columnId) != null);
     }
 
     /** Returns whether a column is visible. */
-    public boolean isColumnVisible(String title) {
-        return read(() -> column(title).isVisible());
+    public boolean isColumnVisible(String columnId) {
+        return read(() -> column(columnId).isVisible());
     }
 
     /** Returns a column's rendered width. */
-    public double columnWidth(String title) {
-        return read(() -> column(title).getWidth());
+    public double columnWidth(String columnId) {
+        return read(() -> column(columnId).getWidth());
     }
 
     /** Returns the table's current width. */
@@ -239,9 +261,9 @@ public class TransactionTablePOM extends ViewPOM {
     }
 
     /** Sorts the table by a single column in the given direction. */
-    public TransactionTablePOM sortByColumn(String title, TableColumn.SortType sortType) {
+    public TransactionTablePOM sortByColumn(String columnId, TableColumn.SortType sortType) {
         interact(() -> {
-            TableColumn<Transaction, ?> column = column(title);
+            TableColumn<Transaction, ?> column = column(columnId);
             column.setSortType(sortType);
             table().getSortOrder().setAll(column);
         });
@@ -260,9 +282,9 @@ public class TransactionTablePOM extends ViewPOM {
     }
 
     /** Moves a column to a new index. */
-    public TransactionTablePOM moveColumn(String title, int newIndex) {
+    public TransactionTablePOM moveColumn(String columnId, int newIndex) {
         interact(() -> {
-            TableColumn<Transaction, ?> column = column(title);
+            TableColumn<Transaction, ?> column = column(columnId);
             table().getColumns().remove(column);
             table().getColumns().add(newIndex, column);
         });
@@ -285,20 +307,20 @@ public class TransactionTablePOM extends ViewPOM {
         return read(() -> menuButton().getItems().stream().map(MenuItem::getText).toList());
     }
 
-    /** Returns whether the checkable column-menu item with the given text is selected. */
-    public boolean isColumnMenuItemSelected(String itemText) {
+    /** Returns whether the checkable column-menu item for the given column ID is selected. */
+    public boolean isColumnMenuItemSelected(String columnId) {
         return read(() -> {
-            CheckMenuItem item = checkMenuItem(itemText);
-            if (item == null) throw new ElementNotFoundException("Column menu item not found: " + itemText);
+            CheckMenuItem item = checkMenuItem(columnHeading(columnId));
+            if (item == null) throw new ElementNotFoundException("Column menu item not found: " + columnId);
             return item.isSelected();
         });
     }
 
-    /** Sets a checkable column-menu item's selected state, triggering column visibility update. */
-    public TransactionTablePOM setColumnMenuItemSelected(String itemText, boolean selected) {
+    /** Sets a checkable column-menu item's selected state by column ID. */
+    public TransactionTablePOM setColumnMenuItemSelected(String columnId, boolean selected) {
         interact(() -> {
-            CheckMenuItem item = checkMenuItem(itemText);
-            if (item == null) throw new ElementNotFoundException("Column menu item not found: " + itemText);
+            CheckMenuItem item = checkMenuItem(columnHeading(columnId));
+            if (item == null) throw new ElementNotFoundException("Column menu item not found: " + columnId);
             item.setSelected(selected);
         });
         return this;
@@ -316,17 +338,17 @@ public class TransactionTablePOM extends ViewPOM {
 
     // ── Cells and interactions ──────────────────────────────────────────────
 
-    /** Returns the rendered cell for a transaction and column heading, waiting for it to appear. */
-    public TableCell<?, ?> cellFor(Transaction transaction, String columnTitle) {
-        TableColumn<Transaction, ?> column = column(columnTitle);
+    /** Returns the rendered cell for a transaction and column ID, waiting for it to appear. */
+    public TableCell<?, ?> cellFor(Transaction transaction, String columnId) {
+        TableColumn<Transaction, ?> column = column(columnId);
         scrollToItem(transaction);
         waitFor(() -> findCellForTransaction(transaction, column) != null);
         return read(() -> findCellForTransaction(transaction, column));
     }
 
-    /** Returns the rendered cell for a row index and column heading, waiting for it to appear. */
-    public TableCell<?, ?> cellFor(int rowIndex, String columnTitle) {
-        TableColumn<Transaction, ?> column = column(columnTitle);
+    /** Returns the rendered cell for a row index and column ID, waiting for it to appear. */
+    public TableCell<?, ?> cellFor(int rowIndex, String columnId) {
+        TableColumn<Transaction, ?> column = column(columnId);
         scrollToRow(rowIndex);
         waitFor(() -> findCellAt(rowIndex, column) != null);
         return read(() -> findCellAt(rowIndex, column));
@@ -347,21 +369,21 @@ public class TransactionTablePOM extends ViewPOM {
         });
     }
 
-    /** Returns the text of a transaction's cell in the given column. */
-    public String cellText(Transaction transaction, String columnTitle) {
-        TableCell<?, ?> cell = cellFor(transaction, columnTitle);
+    /** Returns the text of a transaction's cell in the given column ID. */
+    public String cellText(Transaction transaction, String columnId) {
+        TableCell<?, ?> cell = cellFor(transaction, columnId);
         return read(cell::getText);
     }
 
-    /** Returns the alignment of a transaction's cell in the given column. */
-    public Pos cellAlignment(Transaction transaction, String columnTitle) {
-        TableCell<?, ?> cell = cellFor(transaction, columnTitle);
+    /** Returns the alignment of a transaction's cell in the given column ID. */
+    public Pos cellAlignment(Transaction transaction, String columnId) {
+        TableCell<?, ?> cell = cellFor(transaction, columnId);
         return read(cell::getAlignment);
     }
 
-    /** Double-clicks a transaction's cell in the given column. */
-    public TransactionTablePOM doubleClickCell(Transaction transaction, String columnTitle) {
-        TableCell<?, ?> cell = cellFor(transaction, columnTitle);
+    /** Double-clicks a transaction's cell in the given column ID. */
+    public TransactionTablePOM doubleClickCell(Transaction transaction, String columnId) {
+        TableCell<?, ?> cell = cellFor(transaction, columnId);
         interact(() -> Event.fireEvent(cell, new MouseEvent(MouseEvent.MOUSE_CLICKED,
                 1, 1, 1, 1, MouseButton.PRIMARY, 2,
                 false, false, false, false,
@@ -405,42 +427,42 @@ public class TransactionTablePOM extends ViewPOM {
 
     // ── Assignment cells ────────────────────────────────────────────────────
 
-    /** Returns the category cell's displayed category name. */
-    public String categoryCellValue(Transaction transaction, String columnTitle) {
-        HBox control = assignmentControl(transaction, columnTitle);
+    /** Returns the displayed value from the assignment cell identified by column ID. */
+    public String categoryCellValue(Transaction transaction, String columnId) {
+        HBox control = assignmentControl(transaction, columnId);
         return read(() -> {
             Label value = (Label) control.getChildren().getFirst();
             return value.getText();
         });
     }
 
-    /** Returns the arrow button text on a category/labels assignment cell. */
-    public String assignmentCellArrowText(Transaction transaction, String columnTitle) {
-        HBox control = assignmentControl(transaction, columnTitle);
+    /** Returns the arrow button text on an assignment cell identified by column ID. */
+    public String assignmentCellArrowText(Transaction transaction, String columnId) {
+        HBox control = assignmentControl(transaction, columnId);
         return read(() -> ((Button) control.getChildren().get(1)).getText());
     }
 
-    /** Fires the dropdown button on an assignment cell and waits for its picker popup. */
-    public TransactionTablePOM openAssignmentCellPicker(Transaction transaction, String columnTitle) {
-        HBox control = assignmentControl(transaction, columnTitle);
+    /** Fires the dropdown button on an assignment cell by column ID and waits for its picker popup. */
+    public TransactionTablePOM openAssignmentCellPicker(Transaction transaction, String columnId) {
+        HBox control = assignmentControl(transaction, columnId);
         Button button = read(() -> (Button) control.getChildren().get(1));
         interact(button::fire);
         picker().waitUntilOpen();
         return this;
     }
 
-    /** Closes an assignment picker by toggling the same cell dropdown button. */
-    public TransactionTablePOM closeAssignmentCellPicker(Transaction transaction, String columnTitle) {
-        HBox control = assignmentControl(transaction, columnTitle);
+    /** Closes an assignment picker by toggling the same cell dropdown button identified by column ID. */
+    public TransactionTablePOM closeAssignmentCellPicker(Transaction transaction, String columnId) {
+        HBox control = assignmentControl(transaction, columnId);
         Button button = read(() -> (Button) control.getChildren().get(1));
         interact(button::fire);
         picker().waitUntilClosed();
         return this;
     }
 
-    /** Returns label chip names displayed in a labels assignment cell. */
-    public List<String> labelCellChipNames(Transaction transaction, String columnTitle) {
-        HBox control = assignmentControl(transaction, columnTitle);
+    /** Returns label chip names displayed in an assignment cell identified by column ID. */
+    public List<String> labelCellChipNames(Transaction transaction, String columnId) {
+        HBox control = assignmentControl(transaction, columnId);
         return read(() -> {
             Node first = control.getChildren().getFirst();
             if (!(first instanceof HBox chips)) return List.of();
@@ -452,9 +474,9 @@ public class TransactionTablePOM extends ViewPOM {
         });
     }
 
-    /** Returns label chips displayed in a labels assignment cell. */
-    public List<LabelChipPOM> labelCellChips(Transaction transaction, String columnTitle) {
-        HBox control = assignmentControl(transaction, columnTitle);
+    /** Returns label chips displayed in an assignment cell identified by column ID. */
+    public List<LabelChipPOM> labelCellChips(Transaction transaction, String columnId) {
+        HBox control = assignmentControl(transaction, columnId);
         return read(() -> {
             Node first = control.getChildren().getFirst();
             if (!(first instanceof HBox chips)) return List.of();
@@ -506,17 +528,19 @@ public class TransactionTablePOM extends ViewPOM {
     }
 
     @SuppressWarnings("unchecked")
-    private TableColumn<Transaction, ?> column(String title) {
+    private TableColumn<Transaction, ?> column(String columnId) {
+        String heading = columnHeading(columnId);
         return table().getColumns().stream()
-                .filter(column -> title.equals(column.getText()))
+                .filter(column -> heading.equals(column.getText()))
                 .map(column -> (TableColumn<Transaction, ?>) column)
                 .findFirst()
-                .orElseThrow(() -> new ElementNotFoundException("Table column not found: " + title));
+                .orElseThrow(() -> new ElementNotFoundException("Table column not found: " + columnId));
     }
 
-    private TableColumn<Transaction, ?> findColumn(String title) {
+    private TableColumn<Transaction, ?> findColumn(String columnId) {
+        String heading = columnHeading(columnId);
         return table().getColumns().stream()
-                .filter(column -> title.equals(column.getText()))
+                .filter(column -> heading.equals(column.getText()))
                 .findFirst()
                 .orElse(null);
     }
@@ -543,12 +567,23 @@ public class TransactionTablePOM extends ViewPOM {
                 .orElse(null);
     }
 
-    private HBox assignmentControl(Transaction transaction, String columnTitle) {
-        TableCell<?, ?> cell = cellFor(transaction, columnTitle);
+    private HBox assignmentControl(Transaction transaction, String columnId) {
+        TableCell<?, ?> cell = cellFor(transaction, columnId);
         return read(() -> {
             if (cell.getGraphic() instanceof HBox control) return control;
-            throw new ElementNotFoundException("No assignment control in cell for column: " + columnTitle);
+            throw new ElementNotFoundException("No assignment control in cell for column: " + columnId);
         });
+    }
+
+    private String columnId(String heading) {
+        return COLUMN_IDS.stream()
+                .filter(columnId -> columnHeading(columnId).equals(heading))
+                .findFirst()
+                .orElseThrow(() -> new ElementNotFoundException("Unknown table column heading: " + heading));
+    }
+
+    private static String columnHeading(String columnId) {
+        return I18n.get("col." + columnId);
     }
 
     private static void sendMouse(Node target, javafx.event.EventType<MouseEvent> type,

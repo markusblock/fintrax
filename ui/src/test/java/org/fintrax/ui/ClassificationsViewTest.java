@@ -21,6 +21,7 @@ import org.fintrax.testkit.TestDataStorage;
 import org.fintrax.ui.control.LabelChipFactory;
 import org.fintrax.uitest.pom.CategoryTreePOM;
 import org.fintrax.uitest.pom.ClassificationsViewPOM;
+import org.fintrax.uitest.pom.TransactionTablePOM;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -139,7 +140,7 @@ class ClassificationsViewTest extends AbstractUITest {
         view.categoryTree().selectCategory(category.getName());
 
         assertEquals("Invoice 77 Repair parts",
-                view.table().cellText(transaction, I18n.get("col.purpose")));
+                view.table().cellText(transaction, TransactionTablePOM.PURPOSE_COLUMN_ID));
     }
 
     @Test
@@ -276,7 +277,7 @@ class ClassificationsViewTest extends AbstractUITest {
         view.categoryTree().selectCategory(category.getName());
 
         assertEquals(account.getAccountName() + " (DE89****3000)",
-                view.table().cellText(transaction, I18n.get("col.account")));
+                view.table().cellText(transaction, TransactionTablePOM.ACCOUNT_COLUMN_ID));
     }
 
     @Test
@@ -286,7 +287,7 @@ class ClassificationsViewTest extends AbstractUITest {
         view.categoryTree().selectCategory(category.getName());
         assertTrue(view.details().isHidden());
 
-        view.table().doubleClickCell(transaction, I18n.get("col.payee"));
+        view.table().doubleClickCell(transaction, TransactionTablePOM.PAYEE_COLUMN_ID);
 
         assertTrue(view.details().isVisible());
         assertEquals(transaction.getOriginalPayee(), view.details().originalPayee());
@@ -309,7 +310,8 @@ class ClassificationsViewTest extends AbstractUITest {
         try {
             reloadClassificationsView();
             view.categoryTree().selectCategory(firstCategory.getName());
-            view.table().sortByColumn(I18n.get("col.bookingDate"), TableColumn.SortType.DESCENDING);
+            view.table().sortByColumn(TransactionTablePOM.BOOKING_DATE_COLUMN_ID,
+                    TableColumn.SortType.DESCENDING);
             assertEquals("date=DESCENDING", settingsService.getSettingValue(sortSettingKey));
 
             view.categoryTree().selectCategory(secondCategory.getName());
@@ -340,9 +342,9 @@ class ClassificationsViewTest extends AbstractUITest {
                 .withLocale(I18n.getCurrentLocale());
 
         assertEquals(dateFormatter.format(bookingDate),
-                view.table().cellText(transaction, I18n.get("col.bookingDate")));
+                view.table().cellText(transaction, TransactionTablePOM.BOOKING_DATE_COLUMN_ID));
         assertEquals(dateFormatter.format(valueDate),
-                view.table().cellText(transaction, I18n.get("col.valueDate")));
+                view.table().cellText(transaction, TransactionTablePOM.VALUE_DATE_COLUMN_ID));
     }
 
     @Test
@@ -440,8 +442,9 @@ class ClassificationsViewTest extends AbstractUITest {
         view.categoryTree().selectCategory(category.getName());
 
         assertEquals(String.format("%,.2f", transaction.getAmount()),
-                view.table().cellText(transaction, I18n.get("col.amount")));
-        assertEquals(Pos.CENTER_RIGHT, view.table().cellAlignment(transaction, I18n.get("col.amount")));
+                view.table().cellText(transaction, TransactionTablePOM.AMOUNT_COLUMN_ID));
+        assertEquals(Pos.CENTER_RIGHT,
+                view.table().cellAlignment(transaction, TransactionTablePOM.AMOUNT_COLUMN_ID));
     }
 
     @Test
@@ -501,26 +504,31 @@ class ClassificationsViewTest extends AbstractUITest {
         var table = view.table();
         double originalWindowWidth = view.windowWidth();
         view.setWindowWidth(Math.max(originalWindowWidth, 1600));
-        List<String> expectedColumns = List.of("col.bookingDate", "col.valueDate", "col.payee", "col.account",
-                "col.purpose", "col.amount", "col.category", "col.labels").stream().map(I18n::get).toList();
-        List<String> initialColumnOrder = table.dataColumnHeadings();
+        List<String> expectedColumnIds = List.of(TransactionTablePOM.BOOKING_DATE_COLUMN_ID,
+                TransactionTablePOM.VALUE_DATE_COLUMN_ID, TransactionTablePOM.PAYEE_COLUMN_ID,
+                TransactionTablePOM.ACCOUNT_COLUMN_ID, TransactionTablePOM.PURPOSE_COLUMN_ID,
+                TransactionTablePOM.AMOUNT_COLUMN_ID, TransactionTablePOM.CATEGORY_COLUMN_ID,
+                TransactionTablePOM.LABELS_COLUMN_ID);
+        List<String> expectedColumns = expectedColumnIds.stream()
+                .map(columnId -> I18n.get("col." + columnId)).toList();
+        List<String> initialColumnOrder = table.dataColumnIds();
         try {
             table.waitUntilVisibleColumnsFit();
             assertTrue(table.isColumnMenuOnLastColumn());
             assertTrue(table.totalVisibleColumnWidth() <= table.tableWidth() + 1,
                     "all transaction columns should fit in the widened test window");
             assertEquals(expectedColumns, table.columnMenuItems().subList(0, expectedColumns.size()));
-            assertTrue(expectedColumns.stream().allMatch(table::isColumnMenuItemSelected));
+            assertTrue(expectedColumnIds.stream().allMatch(table::isColumnMenuItemSelected));
             assertEquals(I18n.get("button.columns.reset"), table.columnMenuItems().getLast());
 
-            table.setColumnMenuItemSelected(I18n.get("col.purpose"), false);
+            table.setColumnMenuItemSelected(TransactionTablePOM.PURPOSE_COLUMN_ID, false);
 
-            assertFalse(table.isColumnVisible(I18n.get("col.purpose")));
-            assertFalse(table.isColumnMenuItemSelected(I18n.get("col.purpose")));
+            assertFalse(table.isColumnVisible(TransactionTablePOM.PURPOSE_COLUMN_ID));
+            assertFalse(table.isColumnMenuItemSelected(TransactionTablePOM.PURPOSE_COLUMN_ID));
             assertTrue(applicationContext.getBean(SettingsService.class)
                     .getSettingValue("classification.transaction.columns").contains("purpose=false"));
 
-            table.moveColumn(I18n.get("col.bookingDate"), 1);
+            table.moveColumn(TransactionTablePOM.BOOKING_DATE_COLUMN_ID, 1);
             assertEquals("valueDate,date,payee,account,purpose,amount,category,labels",
                     applicationContext.getBean(SettingsService.class)
                             .getSettingValue("classification.transaction.columns.order"));
@@ -531,10 +539,10 @@ class ClassificationsViewTest extends AbstractUITest {
                             I18n.get("col.payee"), I18n.get("col.account"), I18n.get("col.purpose"),
                             I18n.get("col.amount"), I18n.get("col.category"), I18n.get("col.labels")),
                     table.dataColumnHeadings());
-            assertFalse(table.isColumnVisible(I18n.get("col.purpose")));
+            assertFalse(table.isColumnVisible(TransactionTablePOM.PURPOSE_COLUMN_ID));
 
             table.fireColumnMenuAction(I18n.get("button.columns.reset"));
-            assertTrue(expectedColumns.stream().allMatch(table::isColumnVisible));
+            assertTrue(expectedColumnIds.stream().allMatch(table::isColumnVisible));
             assertEquals("date=true,valueDate=true,payee=true,account=true,purpose=true,amount=true,category=true,labels=true",
                     applicationContext.getBean(SettingsService.class)
                             .getSettingValue("classification.transaction.columns"));
@@ -542,7 +550,7 @@ class ClassificationsViewTest extends AbstractUITest {
                     applicationContext.getBean(SettingsService.class)
                             .getSettingValue("classification.transaction.columns.order"));
         } finally {
-            for (String heading : expectedColumns) table.setColumnMenuItemSelected(heading, true);
+            for (String columnId : expectedColumnIds) table.setColumnMenuItemSelected(columnId, true);
             for (int index = 0; index < initialColumnOrder.size(); index++) {
                 table.moveColumn(initialColumnOrder.get(index), index);
             }
@@ -556,7 +564,7 @@ class ClassificationsViewTest extends AbstractUITest {
         Transaction transaction = testData.transactionA;
         view.categoryTree().selectCategory(category.getName());
         var table = view.table();
-        String categoryColumn = I18n.get("col.category");
+        String categoryColumn = TransactionTablePOM.CATEGORY_COLUMN_ID;
         assertEquals(category.getName(), table.categoryCellValue(transaction, categoryColumn));
         assertEquals("▾", table.assignmentCellArrowText(transaction, categoryColumn));
         table.openAssignmentCellPicker(transaction, categoryColumn);
@@ -571,7 +579,7 @@ class ClassificationsViewTest extends AbstractUITest {
         Transaction transaction = testData.transactionA;
         view.categoryTree().selectCategory(category.getName());
         var table = view.table();
-        String labelsColumn = I18n.get("col.labels");
+        String labelsColumn = TransactionTablePOM.LABELS_COLUMN_ID;
         assertEquals("▾", table.assignmentCellArrowText(transaction, labelsColumn));
         table.openAssignmentCellPicker(transaction, labelsColumn);
         assertTrue(table.picker().isOptionChecked(label.getName()));
@@ -595,9 +603,10 @@ class ClassificationsViewTest extends AbstractUITest {
         tree.selectLabel(label.getName());
 
         assertEquals(List.of(matching.getId()), table.transactionIds());
-        assertEquals(List.of(label.getName()), table.labelCellChipNames(matching, I18n.get("col.labels")));
+        assertEquals(List.of(label.getName()),
+                table.labelCellChipNames(matching, TransactionTablePOM.LABELS_COLUMN_ID));
         assertEquals(javafx.scene.paint.Color.web("#1976d2"),
-                table.labelCellChips(matching, I18n.get("col.labels")).getFirst().getColor());
+                table.labelCellChips(matching, TransactionTablePOM.LABELS_COLUMN_ID).getFirst().getColor());
     }
 
     @Test

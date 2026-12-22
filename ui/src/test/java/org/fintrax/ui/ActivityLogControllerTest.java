@@ -38,20 +38,20 @@ class ActivityLogControllerTest extends AbstractUITest {
                 table.columnMenuItems().subList(0, 5));
         assertEquals(I18n.get("button.columns.reset"), table.columnMenuItems().getLast());
 
-        List<String> originalColumnOrder = table.dataColumnHeadings();
+        List<String> originalColumnIds = table.dataColumnIds();
         try {
-            table.setColumnVisible(I18n.get("col.description"), false);
-            assertFalse(table.isColumnVisible(I18n.get("col.description")));
+            table.setColumnVisible(ActivityLogTablePOM.DESCRIPTION_COLUMN_ID, false);
+            assertFalse(table.isColumnVisible(ActivityLogTablePOM.DESCRIPTION_COLUMN_ID));
             assertTrue(applicationContext.getBean(SettingsService.class)
                     .getSettingValue("activity.log.columns").contains("description=false"));
 
-            table.moveColumn(I18n.get("col.timestamp"), 1);
+            table.moveColumn(ActivityLogTablePOM.TIMESTAMP_COLUMN_ID, 1);
             assertEquals("action,timestamp,entityType,entityId,description",
                     applicationContext.getBean(SettingsService.class)
                             .getSettingValue("activity.log.columns.order"));
         } finally {
-            table.setColumnVisible(I18n.get("col.description"), true);
-            table.restoreColumnOrder(originalColumnOrder);
+            table.setColumnVisible(ActivityLogTablePOM.DESCRIPTION_COLUMN_ID, true);
+            table.restoreColumnOrder(originalColumnIds);
         }
     }
 
@@ -89,7 +89,7 @@ class ActivityLogControllerTest extends AbstractUITest {
                 .findFirst().orElseThrow();
 
         assertEquals("Bank-Synchronisierung abgeschlossen.",
-                view.table().cellValue(visibleLog, I18n.get("col.description")));
+                view.table().cellValue(visibleLog, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID));
     }
 
     @Test
@@ -115,7 +115,7 @@ class ActivityLogControllerTest extends AbstractUITest {
             assertEquals(List.of(newerTimestamp, olderTimestamp),
                     table.items().stream().map(ActivityLog::getTimestamp).toList());
 
-            table.sortBy(I18n.get("col.timestamp"), TableColumn.SortType.ASCENDING);
+            table.sortBy(ActivityLogTablePOM.TIMESTAMP_COLUMN_ID, TableColumn.SortType.ASCENDING);
             assertEquals("timestamp=ASCENDING", settingsService.getSettingValue(sortSettingKey));
 
             view = view.refresh();

@@ -132,7 +132,7 @@ class TransactionsViewTest extends AbstractUITest {
         Long labelId = transaction.getLabelIds().iterator().next();
         org.fintrax.model.Label label = applicationContext.getBean(LabelService.class)
                 .getLabel(labelId).orElseThrow();
-        var chips = view.table().labelCellChips(transaction, I18n.get("col.labels"));
+        var chips = view.table().labelCellChips(transaction, TransactionTablePOM.LABELS_COLUMN_ID);
 
         assertEquals(label.getName(), chips.getFirst().getName());
         String expectedColor = label.getColor() == null ? "#1976d2" : label.getColor();
@@ -148,7 +148,7 @@ class TransactionsViewTest extends AbstractUITest {
 
         assertTrue(view.table().items().contains(testCategoryTransaction));
         assertEquals("Invoice 77",
-                view.table().cellText(testCategoryTransaction, I18n.get("col.purpose")));
+                view.table().cellText(testCategoryTransaction, TransactionTablePOM.PURPOSE_COLUMN_ID));
 
         showTransactionDetail(testCategoryTransaction);
         assertEquals(rawPurpose, view.details().purpose());
@@ -160,11 +160,13 @@ class TransactionsViewTest extends AbstractUITest {
         view = view.refresh();
         var table = view.table();
         assertEquals(String.format("%,.2f", testCategoryTransaction.getAmount().doubleValue()),
-                table.cellText(testCategoryTransaction, I18n.get("col.amount")));
-        assertEquals(Pos.CENTER_RIGHT, table.cellAlignment(testCategoryTransaction, I18n.get("col.amount")));
+                table.cellText(testCategoryTransaction, TransactionTablePOM.AMOUNT_COLUMN_ID));
+        assertEquals(Pos.CENTER_RIGHT,
+                table.cellAlignment(testCategoryTransaction, TransactionTablePOM.AMOUNT_COLUMN_ID));
         assertEquals(String.format("%,.2f", testCategoryTransaction.getBalanceAfter().doubleValue()),
-                table.cellText(testCategoryTransaction, I18n.get("col.balance")));
-        assertEquals(Pos.CENTER_RIGHT, table.cellAlignment(testCategoryTransaction, I18n.get("col.balance")));
+                table.cellText(testCategoryTransaction, TransactionTablePOM.BALANCE_COLUMN_ID));
+        assertEquals(Pos.CENTER_RIGHT,
+                table.cellAlignment(testCategoryTransaction, TransactionTablePOM.BALANCE_COLUMN_ID));
         assertTrue(I18n.get("col.amount").contains("€"));
         assertTrue(I18n.get("col.balance").contains("€"));
     }
@@ -179,14 +181,14 @@ class TransactionsViewTest extends AbstractUITest {
         view = view.refresh();
         var table = view.table();
         assertTrue(table.indexOf(futureTransaction) >= 0);
-        var futurePayeeCell = table.cellFor(futureTransaction, I18n.get("col.payee"));
-        var futureBalanceCell = table.cellFor(futureTransaction, I18n.get("col.balance"));
+        var futurePayeeCell = table.cellFor(futureTransaction, TransactionTablePOM.PAYEE_COLUMN_ID);
+        var futureBalanceCell = table.cellFor(futureTransaction, TransactionTablePOM.BALANCE_COLUMN_ID);
         WaitForAsyncUtils.waitForFxEvents();
         var futurePayeeTextFill = futurePayeeCell.getTextFill();
         assertNull(futureBalanceCell.getText());
 
-        var todayPayeeCell = table.cellFor(testCategoryTransaction, I18n.get("col.payee"));
-        var todayBalanceCell = table.cellFor(testCategoryTransaction, I18n.get("col.balance"));
+        var todayPayeeCell = table.cellFor(testCategoryTransaction, TransactionTablePOM.PAYEE_COLUMN_ID);
+        var todayBalanceCell = table.cellFor(testCategoryTransaction, TransactionTablePOM.BALANCE_COLUMN_ID);
         WaitForAsyncUtils.waitForFxEvents();
         assertNotEquals(futurePayeeTextFill, todayPayeeCell.getTextFill());
         assertEquals(String.format("%,.2f", testCategoryTransaction.getBalanceAfter().doubleValue()),
@@ -199,7 +201,7 @@ class TransactionsViewTest extends AbstractUITest {
     @Test
     void clickingNewTransactionRemovesBoldFromThatRow() throws TimeoutException {
         var table = view.table();
-        TableCell<?, ?> payeeCell = table.cellFor(testCategoryTransaction, I18n.get("col.payee"));
+        TableCell<?, ?> payeeCell = table.cellFor(testCategoryTransaction, TransactionTablePOM.PAYEE_COLUMN_ID);
         TableRow<Transaction> row = table.rowFor(table.indexOf(testCategoryTransaction));
         WaitForAsyncUtils.waitForFxEvents();
 
@@ -224,10 +226,10 @@ class TransactionsViewTest extends AbstractUITest {
         detailSparseTransaction.setLabelIds(new HashSet<>());
         view = view.refresh();
         var table = view.table();
-        assertEquals("", table.categoryCellValue(detailSparseTransaction, I18n.get("col.category")));
-        assertNotNull(table.assignmentCellArrowText(detailSparseTransaction, I18n.get("col.category")));
-        assertTrue(table.labelCellChipNames(detailSparseTransaction, I18n.get("col.labels")).isEmpty());
-        assertNotNull(table.assignmentCellArrowText(detailSparseTransaction, I18n.get("col.labels")));
+        assertEquals("", table.categoryCellValue(detailSparseTransaction, TransactionTablePOM.CATEGORY_COLUMN_ID));
+        assertNotNull(table.assignmentCellArrowText(detailSparseTransaction, TransactionTablePOM.CATEGORY_COLUMN_ID));
+        assertTrue(table.labelCellChipNames(detailSparseTransaction, TransactionTablePOM.LABELS_COLUMN_ID).isEmpty());
+        assertNotNull(table.assignmentCellArrowText(detailSparseTransaction, TransactionTablePOM.LABELS_COLUMN_ID));
     }
 
     @Test
@@ -336,14 +338,14 @@ class TransactionsViewTest extends AbstractUITest {
                 .withLocale(I18n.getCurrentLocale())
                 .format(transaction.getValueDate());
 
-        assertEquals(expectedDate, view.table().cellText(transaction, I18n.get("col.bookingDate")));
-        assertEquals(expectedValueDate, view.table().cellText(transaction, I18n.get("col.valueDate")));
+        assertEquals(expectedDate, view.table().cellText(transaction, TransactionTablePOM.BOOKING_DATE_COLUMN_ID));
+        assertEquals(expectedValueDate, view.table().cellText(transaction, TransactionTablePOM.VALUE_DATE_COLUMN_ID));
     }
 
     @Test
     void doubleClickingTransactionDataCellOpensDetailsForThatTransaction() throws TimeoutException {
         assertTrue(view.details().isHidden());
-        view.table().doubleClickCell(testCategoryTransaction, I18n.get("col.payee"));
+        view.table().doubleClickCell(testCategoryTransaction, TransactionTablePOM.PAYEE_COLUMN_ID);
 
         assertTrue(view.details().isVisible());
         assertEquals(testCategoryTransaction.getOriginalPayee(), view.details().originalPayee());
@@ -355,14 +357,15 @@ class TransactionsViewTest extends AbstractUITest {
         List<Transaction> transactions = List.of(testCategoryTransaction, testCategoryTransaction);
         int transactionIndex = 0;
 
-        for (String columnKey : List.of("col.category", "col.labels")) {
+        for (String columnId : List.of(TransactionTablePOM.CATEGORY_COLUMN_ID,
+                TransactionTablePOM.LABELS_COLUMN_ID)) {
             Transaction transaction = transactions.get(transactionIndex++);
-            TableCell<?, ?> cell = table.cellFor(transaction, I18n.get(columnKey));
+            TableCell<?, ?> cell = table.cellFor(transaction, columnId);
             Node pickerButton = cell.lookup(".assignment-picker-button");
             assertNotNull(pickerButton.getScene(), "picker button should be attached to the transaction table");
             assertNotNull(pickerButton.localToScreen(pickerButton.getBoundsInLocal()),
                     "picker button should have screen coordinates");
-            table.openAssignmentCellPicker(transaction, I18n.get(columnKey));
+            table.openAssignmentCellPicker(transaction, columnId);
             assertTrue(table.selectedTransactionIds().contains(transaction.getId()),
                     "picker button should select its transaction");
             assertTrue(table.picker().isOpen());
@@ -376,26 +379,26 @@ class TransactionsViewTest extends AbstractUITest {
         var table = view.table();
         Transaction categoryTransaction = table.items().stream()
                 .filter(transaction -> transaction.getCategoryId() != null).findFirst().orElseThrow();
-        table.openAssignmentCellPicker(categoryTransaction, I18n.get("col.category"));
+        table.openAssignmentCellPicker(categoryTransaction, TransactionTablePOM.CATEGORY_COLUMN_ID);
         assertTrue(table.picker().isOpen());
-        table.closeAssignmentCellPicker(categoryTransaction, I18n.get("col.category"));
+        table.closeAssignmentCellPicker(categoryTransaction, TransactionTablePOM.CATEGORY_COLUMN_ID);
         assertFalse(table.picker().isOpen());
 
         Transaction labeledTransaction = table.items().stream()
                 .filter(transaction -> transaction.getLabelIds() != null && !transaction.getLabelIds().isEmpty())
                 .findFirst().orElseThrow();
-        table.openAssignmentCellPicker(labeledTransaction, I18n.get("col.labels"));
+        table.openAssignmentCellPicker(labeledTransaction, TransactionTablePOM.LABELS_COLUMN_ID);
         assertTrue(table.picker().isOpen());
-        table.closeAssignmentCellPicker(labeledTransaction, I18n.get("col.labels"));
+        table.closeAssignmentCellPicker(labeledTransaction, TransactionTablePOM.LABELS_COLUMN_ID);
         assertFalse(table.picker().isOpen());
     }
 
     @Test
     void transactionTableShowsAccountNameColumn() {
         assertEquals(expectedAccountName(),
-                view.table().cellText(testCategoryTransaction, I18n.get("col.account")));
+                view.table().cellText(testCategoryTransaction, TransactionTablePOM.ACCOUNT_COLUMN_ID));
         assertEquals(expectedAccountName(),
-                view.table().cellText(detailSparseTransaction, I18n.get("col.account")));
+                view.table().cellText(detailSparseTransaction, TransactionTablePOM.ACCOUNT_COLUMN_ID));
     }
 
     @Test
@@ -814,17 +817,17 @@ class TransactionsViewTest extends AbstractUITest {
         var table = view.table();
         Transaction categoryTransaction = table.items().stream()
                 .filter(transaction -> transaction.getCategoryId() != null).findFirst().orElseThrow();
-        table.openAssignmentCellPicker(categoryTransaction, I18n.get("col.category"));
+        table.openAssignmentCellPicker(categoryTransaction, TransactionTablePOM.CATEGORY_COLUMN_ID);
         assertTrue(table.picker().isOpen());
-        table.closeAssignmentCellPicker(categoryTransaction, I18n.get("col.category"));
+        table.closeAssignmentCellPicker(categoryTransaction, TransactionTablePOM.CATEGORY_COLUMN_ID);
         assertFalse(table.picker().isOpen());
 
         Transaction labeledTransaction = table.items().stream()
                 .filter(transaction -> transaction.getLabelIds() != null && !transaction.getLabelIds().isEmpty())
                 .findFirst().orElseThrow();
-        table.openAssignmentCellPicker(labeledTransaction, I18n.get("col.labels"));
+        table.openAssignmentCellPicker(labeledTransaction, TransactionTablePOM.LABELS_COLUMN_ID);
         assertTrue(table.picker().isOpen());
-        table.closeAssignmentCellPicker(labeledTransaction, I18n.get("col.labels"));
+        table.closeAssignmentCellPicker(labeledTransaction, TransactionTablePOM.LABELS_COLUMN_ID);
         assertFalse(table.picker().isOpen());
     }
 

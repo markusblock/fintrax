@@ -59,18 +59,18 @@ class TableCellTooltipsTest extends AbstractUITest {
                 .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
         WaitForAsyncUtils.waitForFxEvents();
 
-        assertNull(table.tooltipForItem(LONG_DESCRIPTION, I18n.get("col.description")));
+        assertNull(table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID));
 
-        javafx.scene.Node descriptionText = table.textNodeForItem(LONG_DESCRIPTION, I18n.get("col.description"));
+        javafx.scene.Node descriptionText = table.textNodeForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID);
         assertNotNull(descriptionText);
         fireMouseEnteredTarget(descriptionText);
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> table.tooltipForItem(LONG_DESCRIPTION, I18n.get("col.description")) != null);
+                () -> table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID) != null);
         assertEquals(LONG_DESCRIPTION,
-                table.tooltipForItem(LONG_DESCRIPTION, I18n.get("col.description")).getText());
+                table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID).getText());
 
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> table.tooltipForItem(LONG_DESCRIPTION, I18n.get("col.description")).isShowing());
+                () -> table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID).isShowing());
     }
 
     @Test
@@ -80,7 +80,7 @@ class TableCellTooltipsTest extends AbstractUITest {
                 .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
         WaitForAsyncUtils.waitForFxEvents();
 
-        javafx.scene.Node descriptionText = table.textNodeForItem(LONG_DESCRIPTION, I18n.get("col.description"));
+        javafx.scene.Node descriptionText = table.textNodeForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID);
         assertNotNull(descriptionText);
         Point2D start = descriptionText.localToScreen(
                 descriptionText.getBoundsInLocal().getWidth() / 2,
@@ -89,8 +89,8 @@ class TableCellTooltipsTest extends AbstractUITest {
         fireMouseMoved(descriptionText, start.getX(), start.getY());
         fireMouseEnteredTarget(descriptionText);
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> table.tooltipForItem(LONG_DESCRIPTION, I18n.get("col.description")) != null);
-        var tooltip = table.tooltipForItem(LONG_DESCRIPTION, I18n.get("col.description"));
+                () -> table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID) != null);
+        var tooltip = table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID);
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, tooltip::isShowing);
 
         // Dispatch movement through the root; child-target events invoke JavaFX's own hover-exit handling.
@@ -101,7 +101,7 @@ class TableCellTooltipsTest extends AbstractUITest {
         fireMouseMoved(root, start.getX() + 5, start.getY());
         WaitForAsyncUtils.waitForFxEvents();
         assertFalse(tooltip.isShowing(), "5px horizontal movement should close tooltip");
-        assertNull(table.tooltipForItem(LONG_DESCRIPTION, I18n.get("col.description")));
+        assertNull(table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID));
     }
 
     @Test
@@ -111,7 +111,7 @@ class TableCellTooltipsTest extends AbstractUITest {
                 .entityType(EntityType.ACCOUNT).entityId(1L).description(LONG_DESCRIPTION).build()));
         WaitForAsyncUtils.waitForFxEvents();
 
-        javafx.scene.Node descriptionText = table.textNodeForItem(LONG_DESCRIPTION, I18n.get("col.description"));
+        javafx.scene.Node descriptionText = table.textNodeForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID);
         assertNotNull(descriptionText);
         Point2D start = descriptionText.localToScreen(
                 descriptionText.getBoundsInLocal().getWidth() / 2,
@@ -120,8 +120,8 @@ class TableCellTooltipsTest extends AbstractUITest {
         fireMouseMoved(descriptionText, start.getX(), start.getY());
         fireMouseEnteredTarget(descriptionText);
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> table.tooltipForItem(LONG_DESCRIPTION, I18n.get("col.description")) != null);
-        var tooltip = table.tooltipForItem(LONG_DESCRIPTION, I18n.get("col.description"));
+                () -> table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID) != null);
+        var tooltip = table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID);
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, tooltip::isShowing);
 
         fireMouseMoved(root, start.getX(), start.getY() + 4);
@@ -131,7 +131,7 @@ class TableCellTooltipsTest extends AbstractUITest {
         fireMouseMoved(root, start.getX(), start.getY() + 5);
         WaitForAsyncUtils.waitForFxEvents();
         assertFalse(tooltip.isShowing(), "5px vertical movement should close tooltip");
-        assertNull(table.tooltipForItem(LONG_DESCRIPTION, I18n.get("col.description")));
+        assertNull(table.tooltipForItem(LONG_DESCRIPTION, ActivityLogTablePOM.DESCRIPTION_COLUMN_ID));
     }
 
     @Test
@@ -141,7 +141,7 @@ class TableCellTooltipsTest extends AbstractUITest {
                 .entityType(EntityType.ACCOUNT).entityId(1L).description("short").build()));
         WaitForAsyncUtils.waitForFxEvents();
 
-        TableCell<?, ?> timestampCell = table.cellForItem(TIMESTAMP, I18n.get("col.timestamp"));
+        TableCell<?, ?> timestampCell = table.cellForItem(TIMESTAMP, ActivityLogTablePOM.TIMESTAMP_COLUMN_ID);
         moveTo(timestampCell);
         sleep(600);
         WaitForAsyncUtils.waitForFxEvents();
