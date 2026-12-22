@@ -13,6 +13,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.stage.Window;
+import org.testfx.api.FxRobot;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +27,8 @@ public class DropdownPickerPOM extends AbstractPOM {
 
     private final Parent scopeRoot;
 
-    public DropdownPickerPOM(Parent scopeRoot) {
+    public DropdownPickerPOM(Parent scopeRoot, FxRobot fxRobot) {
+        super(scopeRoot, fxRobot);
         this.scopeRoot = scopeRoot;
     }
 
@@ -100,9 +102,61 @@ public class DropdownPickerPOM extends AbstractPOM {
                 .getSelectionModel().getSelectedIndex());
     }
 
+    public boolean isSelectedOption(Object option) {
+        return read(() -> java.util.Objects.equals(
+                pickerNode("#pickerList", ListView.class).getSelectionModel().getSelectedItem(), option));
+    }
+
     /** Returns the picker list item count. */
     public int optionCount() {
         return read(() -> pickerNode("#pickerList", ListView.class).getItems().size());
+    }
+
+    public String saveButtonText() {
+        return read(() -> pickerNode("#pickerSave", Button.class).getText());
+    }
+
+    public String deselectAllButtonText() {
+        return read(() -> pickerNode("#pickerDeselectAll", Button.class).getText());
+    }
+
+    public boolean isDeselectAllDisabled() {
+        return read(() -> pickerNode("#pickerDeselectAll", Button.class).isDisabled());
+    }
+
+    public boolean isClearButtonVisible() {
+        return read(() -> pickerNode("#pickerClear", Button.class).isVisible());
+    }
+
+    public boolean hasCreateAction() {
+        return read(() -> find("#pickerCreateButton") != null);
+    }
+
+    public boolean isCreateActionVisible() {
+        return read(() -> find("#pickerCreateButton") instanceof Button button && button.isVisible());
+    }
+
+    public DropdownPickerPOM waitForCreateAction() {
+        waitFor(this::isCreateActionVisible);
+        return this;
+    }
+
+    /** Selects a named option, focuses its list, and sends Space to toggle it. */
+    public DropdownPickerPOM toggleOptionWithSpace(String optionName) {
+        interact(() -> {
+            ListView<?> list = pickerNode("#pickerList", ListView.class);
+            int index = list.getItems().isEmpty() ? -1 : list.lookupAll(".list-cell").stream()
+                    .filter(ListCell.class::isInstance)
+                    .map(ListCell.class::cast)
+                    .filter(cell -> !cell.isEmpty() && optionName.equals(optionDisplayText(cell)))
+                    .mapToInt(ListCell::getIndex)
+                    .findFirst().orElse(-1);
+            if (index < 0) throw new ElementNotFoundException("Picker option not found: " + optionName);
+            list.getSelectionModel().select(index);
+            list.requestFocus();
+            Event.fireEvent(list, keyEvent(KeyCode.SPACE));
+        });
+        return this;
     }
 
     /** Returns whether a checkbox option matching the name is currently checked. */

@@ -48,7 +48,8 @@ class TableCellTooltipsTest extends AbstractUITest {
 
     @Override
     public void start(Stage stage) throws Exception {
-        view = showView(stage, "activityLog", ActivityLogViewPOM::new);
+        view = showView(stage, "activityLog", (viewRoot, reloader) ->
+                new ActivityLogViewPOM(viewRoot, this, reloader));
         root = initialRoot();
     }
 
@@ -142,8 +143,8 @@ class TableCellTooltipsTest extends AbstractUITest {
         WaitForAsyncUtils.waitForFxEvents();
 
         TableCell<?, ?> timestampCell = table.cellForItem(TIMESTAMP, ActivityLogTablePOM.TIMESTAMP_COLUMN_ID);
-        moveTo(timestampCell);
-        sleep(600);
+        view.movePointerTo(timestampCell);
+        view.pauseForMillis(600);
         WaitForAsyncUtils.waitForFxEvents();
         assertNull(timestampCell.getTooltip());
     }
@@ -189,7 +190,7 @@ class TableCellTooltipsTest extends AbstractUITest {
         TableCellTooltips.install(table);
         String joinedLabels = "Groceries and household supplies, Holidays and travel expenses, "
                 + "Subscriptions and digital services";
-        interact(() -> {
+        view.onFxThread(() -> {
             table.getItems().add(joinedLabels);
             ((BorderPane) root).setCenter(table);
             BorderPane.setAlignment(table, Pos.CENTER);
@@ -197,7 +198,7 @@ class TableCellTooltipsTest extends AbstractUITest {
         WaitForAsyncUtils.waitForFxEvents();
 
         TableCell<?, ?> chipCell = cellWithItem(table, joinedLabels);
-        interact(() -> {
+        view.onFxThread(() -> {
             ((BorderPane) root).applyCss();
             ((BorderPane) root).layout();
             table.applyCss();
@@ -225,7 +226,7 @@ class TableCellTooltipsTest extends AbstractUITest {
                 false, false, false, false,
                 false, false, false, true, false, true,
                 new PickResult(target, localX, localY));
-        interact(() -> Event.fireEvent(target, entered));
+        view.onFxThread(() -> Event.fireEvent(target, entered));
     }
 
     private void fireMouseMoved(javafx.scene.Node target, double screenX, double screenY) {
@@ -237,7 +238,7 @@ class TableCellTooltipsTest extends AbstractUITest {
                 false, false, false, false,
                 false, false, false, true, false, true,
                 new PickResult(target, localX, localY));
-        interact(() -> Event.fireEvent(target, moved));
+        view.onFxThread(() -> Event.fireEvent(target, moved));
     }
 
     private TableCell<?, ?> cellWithItem(TableView<?> table, Object item) {

@@ -4,6 +4,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.TextField;
+import org.testfx.api.FxRobot;
 
 /**
  * Typed control POM for a search field with an optional clear button overlay.
@@ -14,13 +15,14 @@ public class SearchFieldPOM extends AbstractPOM {
     private final TextField delegate;
     private final Button clearButton;
 
-    protected SearchFieldPOM(TextField delegate, Button clearButton) {
+    protected SearchFieldPOM(TextField delegate, FxRobot fxRobot, Button clearButton) {
+        super(delegate, fxRobot);
         this.delegate = delegate;
         this.clearButton = clearButton;
     }
 
     /** Resolves a search field and its associated clear button from a scoped root. */
-    static SearchFieldPOM resolve(Parent scopeRoot, String fxId) {
+    static SearchFieldPOM resolve(Parent scopeRoot, String fxId, FxRobot fxRobot) {
         return readOnFx(() -> {
             Node node = scopeRoot.lookup(fxId);
             if (node == null) throw new ElementNotFoundException("No node with fx:id='" + fxId + "' in scope");
@@ -31,7 +33,7 @@ public class SearchFieldPOM extends AbstractPOM {
             String clearFxId = clearButtonForSearchField(fxId);
             Node clearNode = clearFxId != null ? scopeRoot.lookup(clearFxId) : null;
             Button clearButton = clearNode instanceof Button button ? button : null;
-            return new SearchFieldPOM(textField, clearButton);
+            return new SearchFieldPOM(textField, fxRobot, clearButton);
         });
     }
 

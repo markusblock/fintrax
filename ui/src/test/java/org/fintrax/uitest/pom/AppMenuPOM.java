@@ -7,6 +7,7 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.javafx.FontIcon;
+import org.testfx.api.FxRobot;
 
 /**
  * Typed control POM for the app's main sidebar navigation menu.
@@ -19,7 +20,8 @@ public class AppMenuPOM extends AbstractPOM {
     private final ViewReloader reloader;
     private final java.util.Map<String, Button> buttonsByFxId;
 
-    protected AppMenuPOM(VBox delegate, Parent appRoot, ViewReloader reloader) {
+    protected AppMenuPOM(VBox delegate, FxRobot fxRobot, Parent appRoot, ViewReloader reloader) {
+        super(delegate, fxRobot);
         this.delegate = delegate;
         this.appRoot = appRoot;
         this.reloader = reloader;
@@ -61,7 +63,7 @@ public class AppMenuPOM extends AbstractPOM {
 
     public ClassificationsViewPOM openClassifications() {
         clickMenuItemClassifications();
-        return new ClassificationsViewPOM(currentViewRoot(), reloader);
+        return new ClassificationsViewPOM(currentViewRoot(), fxRobot(), reloader);
     }
 
     /** Clicks the Rules navigation item. */
@@ -71,7 +73,7 @@ public class AppMenuPOM extends AbstractPOM {
 
     public RulesViewPOM openRules() {
         clickMenuItemRules();
-        return new RulesViewPOM(currentViewRoot());
+        return new RulesViewPOM(currentViewRoot(), fxRobot());
     }
 
     /** Clicks the Activity Log navigation item. */
@@ -81,7 +83,7 @@ public class AppMenuPOM extends AbstractPOM {
 
     public ActivityLogViewPOM openActivityLog() {
         clickMenuItemActivityLog();
-        return new ActivityLogViewPOM(currentViewRoot(), reloader);
+        return new ActivityLogViewPOM(currentViewRoot(), fxRobot(), reloader);
     }
 
     /** Clicks the Settings navigation item. */
@@ -92,12 +94,12 @@ public class AppMenuPOM extends AbstractPOM {
     public SettingsViewPOM openSettings() {
         clickMenuItemSettings();
         waitFor(() -> currentViewContains("#themeCombo"));
-        return new SettingsViewPOM(currentViewRoot());
+        return new SettingsViewPOM(currentViewRoot(), fxRobot());
     }
 
     public BankAccountsViewPOM openBankAccounts() {
         clickMenuItemBankAccounts();
-        return new BankAccountsViewPOM(currentViewRoot());
+        return new BankAccountsViewPOM(currentViewRoot(), fxRobot());
     }
 
     /** Returns whether the named navigation button is currently selected (active). */
@@ -175,7 +177,7 @@ public class AppMenuPOM extends AbstractPOM {
 
     private TransactionViewPOM getTransactionView() {
         Parent viewRoot = currentViewRoot();
-        return new TransactionViewPOM(viewRoot, reloader);
+        return new TransactionViewPOM(viewRoot, fxRobot(), reloader);
     }
 
     private Parent currentViewRoot() {

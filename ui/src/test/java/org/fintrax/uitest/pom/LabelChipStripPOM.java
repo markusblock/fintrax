@@ -4,6 +4,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import org.testfx.api.FxRobot;
 
 /**
  * Typed control POM for a horizontal box of label chips (produced by
@@ -14,18 +15,19 @@ public class LabelChipStripPOM extends AbstractPOM {
 
     private final HBox delegate;
 
-    protected LabelChipStripPOM(HBox delegate) {
+    protected LabelChipStripPOM(HBox delegate, FxRobot fxRobot) {
+        super(delegate, fxRobot);
         this.delegate = delegate;
     }
 
     /** Resolves a strip container from a scoped root by its fx:id. */
-    static LabelChipStripPOM resolve(Parent scopeRoot, String fxId) {
+    static LabelChipStripPOM resolve(Parent scopeRoot, String fxId, FxRobot fxRobot) {
         return readOnFx(() -> {
             Node node = scopeRoot.lookup(fxId);
             if (node == null) throw new ElementNotFoundException("No node with fx:id='" + fxId + "' in scope");
             if (!(node instanceof HBox))
                 throw new IllegalStateException(fxId + " resolved as " + node.getClass().getSimpleName());
-            return new LabelChipStripPOM((HBox) node);
+            return new LabelChipStripPOM((HBox) node, fxRobot);
         });
     }
 
@@ -66,7 +68,7 @@ public class LabelChipStripPOM extends AbstractPOM {
         return read(() -> {
             for (var child : delegate.getChildren()) {
                 if (child instanceof Label l && !"...".equals(l.getText()))
-                    return new LabelChipPOM(l);
+                    return new LabelChipPOM(l, fxRobot());
             }
             throw new ElementNotFoundException("No chips in strip");
         });
@@ -74,6 +76,6 @@ public class LabelChipStripPOM extends AbstractPOM {
 
     /** Returns a LabelChipPOM for a specific chip by its display name. */
     public LabelChipPOM chip(String name) {
-        return LabelChipPOM.resolve(delegate, name);
+        return LabelChipPOM.resolve(delegate, name, fxRobot());
     }
 }

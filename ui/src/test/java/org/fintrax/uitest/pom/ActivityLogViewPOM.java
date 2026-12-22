@@ -3,6 +3,7 @@ package org.fintrax.uitest.pom;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.DatePicker;
+import org.testfx.api.FxRobot;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -12,17 +13,17 @@ import java.util.Objects;
 public class ActivityLogViewPOM extends ViewPOM {
     private final ViewReloader reloader;
 
-    public ActivityLogViewPOM(Parent viewRoot) {
-        this(viewRoot, null);
+    public ActivityLogViewPOM(Parent viewRoot, FxRobot fxRobot) {
+        this(viewRoot, fxRobot, null);
     }
 
-    public ActivityLogViewPOM(Parent viewRoot, ViewReloader reloader) {
-        super(viewRoot);
+    public ActivityLogViewPOM(Parent viewRoot, FxRobot fxRobot, ViewReloader reloader) {
+        super(viewRoot, fxRobot);
         this.reloader = reloader;
     }
 
     public ActivityLogTablePOM table() {
-        return new ActivityLogTablePOM(scope());
+        return new ActivityLogTablePOM(scope(), fxRobot());
     }
 
     public ActivityLogViewPOM setDateRange(LocalDate from, LocalDate to) {
@@ -52,6 +53,6 @@ public class ActivityLogViewPOM extends ViewPOM {
             scene.setRoot(reloaded);
             reloaded.applyCss();
         });
-        return new ActivityLogViewPOM(reloaded, reloader);
+        return new ActivityLogViewPOM(reloaded, fxRobot(), reloader);
     }
 }

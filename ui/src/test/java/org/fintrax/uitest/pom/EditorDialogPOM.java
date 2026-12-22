@@ -1,11 +1,12 @@
 package org.fintrax.uitest.pom;
 
 import javafx.scene.Parent;
+import org.testfx.api.FxRobot;
 
 abstract class EditorDialogPOM extends ViewPOM {
 
-    EditorDialogPOM(Parent dialogRoot) {
-        super(dialogRoot);
+    EditorDialogPOM(Parent dialogRoot, FxRobot fxRobot) {
+        super(dialogRoot, fxRobot);
     }
 
     protected void saveAndWait(String saveButtonId) {

@@ -6,6 +6,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.DialogPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import org.testfx.api.FxRobot;
 
 import java.io.IOException;
 import java.util.Objects;
@@ -19,8 +20,8 @@ public class ClassificationsViewPOM extends ViewPOM {
 
     private final ViewReloader reloader;
 
-    public ClassificationsViewPOM(Parent viewRoot, ViewReloader reloader) {
-        super(viewRoot);
+    public ClassificationsViewPOM(Parent viewRoot, FxRobot fxRobot, ViewReloader reloader) {
+        super(viewRoot, fxRobot);
         this.reloader = Objects.requireNonNull(reloader, "reloader");
     }
 
@@ -28,32 +29,32 @@ public class ClassificationsViewPOM extends ViewPOM {
 
     /** The category/label tree and its classification search field. */
     public CategoryTreePOM categoryTree() {
-        return new CategoryTreePOM(scope());
+        return new CategoryTreePOM(scope(), fxRobot());
     }
 
     /** The transaction filter panel embedded in the shared workspace. */
     public FilterPanelPOM filters() {
-        return new FilterPanelPOM(scope());
+        return new FilterPanelPOM(scope(), fxRobot());
     }
 
     /** The classifications transaction table and workspace summary. */
     public TransactionTablePOM table() {
-        return new TransactionTablePOM(scope(), "classificationTransactionsTable");
+        return new TransactionTablePOM(scope(), fxRobot(), "classificationTransactionsTable");
     }
 
     /** The transaction details panel embedded in the shared workspace. */
     public DetailPanelPOM details() {
-        return new DetailPanelPOM(scope());
+        return new DetailPanelPOM(scope(), fxRobot());
     }
 
     /** Returns the open category editor dialog POM. */
     public CategoryEditorPOM categoryEditor() {
-        return new CategoryEditorPOM(openDialogPane("#parentCategoryCombo"));
+        return new CategoryEditorPOM(openDialogPane("#parentCategoryCombo"), fxRobot());
     }
 
     /** Returns the open label editor dialog POM. */
     public LabelEditorPOM labelEditor() {
-        return new LabelEditorPOM(openDialogPane("#labelNameField"));
+        return new LabelEditorPOM(openDialogPane("#labelNameField"), fxRobot());
     }
 
     // ── Refresh ─────────────────────────────────────────────────────────────
@@ -82,7 +83,7 @@ public class ClassificationsViewPOM extends ViewPOM {
             // must resolve controls nested in skins (e.g. SplitPane items) immediately.
             reloaded.applyCss();
         });
-        return new ClassificationsViewPOM(reloaded, reloader);
+        return new ClassificationsViewPOM(reloaded, fxRobot(), reloader);
     }
 
     private Parent openDialogPane(String markerSelector) {

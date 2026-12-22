@@ -1,6 +1,7 @@
 package org.fintrax.uitest.pom;
 
 import javafx.scene.Parent;
+import org.testfx.api.FxRobot;
 import javafx.scene.control.ComboBox;
 
 import java.util.List;
@@ -8,8 +9,8 @@ import java.util.List;
 /** Typed POM for editing a classification category. */
 public class CategoryEditorPOM extends EditorDialogPOM {
 
-    public CategoryEditorPOM(Parent dialogRoot) {
-        super(dialogRoot);
+    public CategoryEditorPOM(Parent dialogRoot, FxRobot fxRobot) {
+        super(dialogRoot, fxRobot);
     }
 
     /** Returns available parent labels in display order. */

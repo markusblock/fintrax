@@ -15,6 +15,10 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
+import javafx.geometry.Orientation;
+import javafx.geometry.Bounds;
+import javafx.scene.control.ScrollBar;
+import org.testfx.api.FxRobot;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
@@ -47,18 +51,18 @@ public class TransactionTablePOM extends ViewPOM {
 
     private final String tableId;
 
-    public TransactionTablePOM(Parent scopeRoot) {
-        this(scopeRoot, "classificationTransactionsTable");
+    public TransactionTablePOM(Parent scopeRoot, FxRobot fxRobot) {
+        this(scopeRoot, fxRobot, "classificationTransactionsTable");
     }
 
-    public TransactionTablePOM(Parent scopeRoot, String tableId) {
-        super(scopeRoot);
+    public TransactionTablePOM(Parent scopeRoot, FxRobot fxRobot, String tableId) {
+        super(scopeRoot, fxRobot);
         this.tableId = tableId;
     }
 
     /** Returns the dropdown picker popup POM used by cell assignment controls. */
     public DropdownPickerPOM picker() {
-        return new DropdownPickerPOM(scope());
+        return new DropdownPickerPOM(scope(), fxRobot());
     }
 
     // ── Rows and selection ──────────────────────────────────────────────────
@@ -105,6 +109,19 @@ public class TransactionTablePOM extends ViewPOM {
             for (int index : indices) table().getSelectionModel().select(index);
         });
         return this;
+    }
+
+    /** Clicks a displayed transaction row through TestFX's pointer interaction. */
+    public TransactionTablePOM clickTransaction(Transaction transaction) {
+        int index = indexOf(transaction);
+        if (index < 0) throw new ElementNotFoundException("Transaction not displayed: " + transaction.getId());
+        fxRobot().clickOn(rowFor(index));
+        return this;
+    }
+
+    /** Returns whether the payee text is rendered in bold for a transaction. */
+    public boolean isPayeeBold(Transaction transaction) {
+        return read(() -> cellFor(transaction, PAYEE_COLUMN_ID).getFont().getStyle().contains("Bold"));
     }
 
     /** Clears the table selection. */
@@ -254,6 +271,44 @@ public class TransactionTablePOM extends ViewPOM {
                 .sum());
     }
 
+    /** Returns whether the table currently renders a visible horizontal scrollbar. */
+    public boolean hasVisibleHorizontalScrollbar() {
+        return read(() -> table().lookupAll(".scroll-bar").stream()
+                .filter(ScrollBar.class::isInstance)
+                .map(ScrollBar.class::cast)
+                .anyMatch(scrollBar -> scrollBar.getOrientation() == Orientation.HORIZONTAL
+                        && scrollBar.isVisible()));
+    }
+
+    /** Returns all data-column visibility menu labels, excluding the reset action. */
+    public List<String> columnVisibilityMenuItems() {
+        return read(() -> menuButton().getItems().stream()
+                .filter(CheckMenuItem.class::isInstance)
+                .map(MenuItem::getText)
+                .toList());
+    }
+
+    /** Returns whether every data-column visibility menu item is selected. */
+    public boolean areAllColumnVisibilityItemsSelected() {
+        return read(() -> menuButton().getItems().stream()
+                .filter(CheckMenuItem.class::isInstance)
+                .map(CheckMenuItem.class::cast)
+                .allMatch(CheckMenuItem::isSelected));
+    }
+
+    /** Returns whether the reset-columns action is the last menu item. */
+    public boolean isResetColumnsActionLast() {
+        return read(() -> !menuButton().getItems().isEmpty()
+                && I18n.get("button.columns.reset").equals(menuButton().getItems().getLast().getText()));
+    }
+
+    /** Returns whether every data column is visible. */
+    public boolean areAllDataColumnsVisible() {
+        return read(() -> table().getColumns().stream()
+                .filter(column -> !(column.getGraphic() instanceof MenuButton))
+                .allMatch(TableColumn::isVisible));
+    }
+
     /** Waits until all visible columns fit within the table width. */
     public TransactionTablePOM waitUntilVisibleColumnsFit() {
         waitFor(() -> totalVisibleColumnWidth() <= tableWidth() + 1);
@@ -279,6 +334,53 @@ public class TransactionTablePOM extends ViewPOM {
     public TableColumn.SortType firstSortType() {
         return read(() -> table().getSortOrder().isEmpty()
                 ? null : table().getSortOrder().getFirst().getSortType());
+    }
+
+    public List<TableColumn.SortType> sortOrderTypes() {
+        return read(() -> table().getSortOrder().stream().map(TableColumn::getSortType).toList());
+    }
+
+    public TransactionTablePOM setSortOrder(List<Sort> sorts) {
+        interact(() -> {
+            table().getSortOrder().clear();
+            for (Sort sort : sorts) {
+                TableColumn<Transaction, ?> column = column(sort.columnId());
+                column.setSortType(sort.sortType());
+                table().getSortOrder().add(column);
+            }
+        });
+        return this;
+    }
+
+    public boolean areRowsInSortOrder() {
+        return read(() -> {
+            List<Transaction> visible = List.copyOf(table().getItems());
+            List<Transaction> sorted = new ArrayList<>(visible);
+            sorted.sort(table().getComparator());
+            return sorted.equals(visible);
+        });
+    }
+
+    public boolean areSortIndicatorsVisibleAndCentered() {
+        return read(() -> table().getSortOrder().stream().allMatch(column -> {
+            Node header = table().lookupAll(".column-header").stream()
+                    .filter(candidate -> candidate.lookup(".label") instanceof Label label
+                            && column.getText().equals(label.getText()))
+                    .findFirst().orElse(null);
+            if (header == null) return false;
+            Node arrow = header.lookup(".arrow");
+            Node dots = header.lookup(".sort-order-dots-container");
+            if (arrow == null || dots == null || !arrow.isVisible()) return false;
+            Bounds arrowBounds = arrow.localToScene(arrow.getBoundsInLocal());
+            Bounds dotsBounds = dots.localToScene(dots.getBoundsInLocal());
+            double arrowCenter = arrowBounds.getMinX() + arrowBounds.getWidth() / 2;
+            double dotsCenter = dotsBounds.getMinX() + dotsBounds.getWidth() / 2;
+            return Math.abs(arrowCenter - dotsCenter) <= 0.5;
+        }));
+    }
+
+    public TransactionTablePOM resetColumns() {
+        return fireColumnMenuAction(I18n.get("button.columns.reset"));
     }
 
     /** Moves a column to a new index. */
@@ -375,6 +477,47 @@ public class TransactionTablePOM extends ViewPOM {
         return read(cell::getText);
     }
 
+    public String cellTextByHeading(Transaction transaction, String heading) {
+        TableColumn<Transaction, ?> column = columnByHeading(heading);
+        scrollToItem(transaction);
+        waitFor(() -> findCellForTransaction(transaction, column) != null);
+        return read(() -> {
+            TableCell<?, ?> cell = findCellForTransaction(transaction, column);
+            if (cell.getGraphic() instanceof Label label) return label.getText();
+            return cell.getText();
+        });
+    }
+
+    public Object cellValueByHeading(Transaction transaction, String heading) {
+        return read(() -> columnByHeading(heading).getCellData(transaction));
+    }
+
+    public double columnPreferredWidthByHeading(String heading) {
+        return read(() -> columnByHeading(heading).getPrefWidth());
+    }
+
+    public double columnMaximumWidthByHeading(String heading) {
+        return read(() -> columnByHeading(heading).getMaxWidth());
+    }
+
+    public boolean isColumnResizableByHeading(String heading) {
+        return read(() -> columnByHeading(heading).isResizable());
+    }
+
+    public boolean isColumnSortableByHeading(String heading) {
+        return read(() -> columnByHeading(heading).isSortable());
+    }
+
+    public TransactionTablePOM sortByHeading(String heading, TableColumn.SortType sortType) {
+        interact(() -> {
+            TableColumn<Transaction, ?> column = columnByHeading(heading);
+            column.setSortType(sortType);
+            table().getSortOrder().setAll(column);
+            table().sort();
+        });
+        return this;
+    }
+
     /** Returns the alignment of a transaction's cell in the given column ID. */
     public Pos cellAlignment(Transaction transaction, String columnId) {
         TableCell<?, ?> cell = cellFor(transaction, columnId);
@@ -425,6 +568,19 @@ public class TransactionTablePOM extends ViewPOM {
         return this;
     }
 
+    /** Opens the category or label assignment picker from a row context menu. */
+    public DropdownPickerPOM openAssignmentPickerFromContextMenu(int rowIndex, String actionText) {
+        selectRow(rowIndex);
+        fireRowContextMenuAction(rowIndex, actionText);
+        return picker().waitUntilOpen();
+    }
+
+    /** Dismisses the currently open context menu using Escape. */
+    public TransactionTablePOM dismissContextMenu() {
+        fxRobot().press(javafx.scene.input.KeyCode.ESCAPE);
+        return this;
+    }
+
     // ── Assignment cells ────────────────────────────────────────────────────
 
     /** Returns the displayed value from the assignment cell identified by column ID. */
@@ -440,6 +596,15 @@ public class TransactionTablePOM extends ViewPOM {
     public String assignmentCellArrowText(Transaction transaction, String columnId) {
         HBox control = assignmentControl(transaction, columnId);
         return read(() -> ((Button) control.getChildren().get(1)).getText());
+    }
+
+    public boolean assignmentPickerButtonHasScreenPosition(Transaction transaction, String columnId) {
+        HBox control = assignmentControl(transaction, columnId);
+        return read(() -> {
+            Node pickerButton = ((Button) control.getChildren().get(1));
+            return pickerButton.getScene() != null
+                    && pickerButton.localToScreen(pickerButton.getBoundsInLocal()) != null;
+        });
     }
 
     /** Fires the dropdown button on an assignment cell by column ID and waits for its picker popup. */
@@ -483,7 +648,7 @@ public class TransactionTablePOM extends ViewPOM {
             List<LabelChipPOM> result = new ArrayList<>();
             for (Node child : chips.getChildren()) {
                 if (child instanceof Label label && !"...".equals(label.getText())) {
-                    result.add(new LabelChipPOM(label));
+                    result.add(new LabelChipPOM(label, fxRobot()));
                 }
             }
             return List.copyOf(result);
@@ -545,6 +710,15 @@ public class TransactionTablePOM extends ViewPOM {
                 .orElse(null);
     }
 
+    @SuppressWarnings("unchecked")
+    private TableColumn<Transaction, ?> columnByHeading(String heading) {
+        return table().getColumns().stream()
+                .filter(column -> heading.equals(column.getText()))
+                .map(column -> (TableColumn<Transaction, ?>) column)
+                .findFirst()
+                .orElseThrow(() -> new ElementNotFoundException("Table column not found: " + heading));
+    }
+
     private TableCell<?, ?> findCellForTransaction(Transaction transaction, TableColumn<Transaction, ?> column) {
         return table().lookupAll(".table-cell").stream()
                 .filter(TableCell.class::isInstance)
@@ -585,6 +759,8 @@ public class TransactionTablePOM extends ViewPOM {
     private static String columnHeading(String columnId) {
         return I18n.get("col." + columnId);
     }
+
+    public record Sort(String columnId, TableColumn.SortType sortType) { }
 
     private static void sendMouse(Node target, javafx.event.EventType<MouseEvent> type,
                                   MouseButton button, int clickCount) {

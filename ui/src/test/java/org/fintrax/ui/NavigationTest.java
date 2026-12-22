@@ -1,6 +1,5 @@
 package org.fintrax.ui;
 
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.DialogPane;
@@ -22,6 +21,7 @@ import org.fintrax.uitest.pom.ApplicationPOM;
 import org.fintrax.uitest.pom.ClassificationsViewPOM;
 import org.fintrax.uitest.pom.FilterPanelPOM;
 import org.fintrax.uitest.pom.RulesViewPOM;
+import org.fintrax.uitest.pom.SettingsViewPOM;
 import org.fintrax.uitest.pom.TransactionTablePOM;
 import org.fintrax.uitest.pom.TransactionViewPOM;
 import org.junit.jupiter.api.Test;
@@ -44,7 +44,7 @@ class NavigationTest extends AbstractUITest {
 
     @Override
     public void start(Stage stage) throws Exception {
-        application = showView(stage, "main", (root, reloader) -> new ApplicationPOM(root, reloader));
+        application = showView(stage, "main", (root, reloader) -> new ApplicationPOM(root, this, reloader));
     }
 
     @Test
@@ -176,25 +176,23 @@ class NavigationTest extends AbstractUITest {
 
     @Test
     void themeSwitchingUpdatesSceneThemeClass() {
-        Scene scene = application.scene();
-
-        interact(() -> FintraxUI.applyTheme(scene, "light"));
+        application.settings().selectThemeLight();
         assertFalse(application.isDarkTheme());
 
-        interact(() -> FintraxUI.applyTheme(scene, "dark"));
+        application.settings().selectThemeDark();
         assertTrue(application.isDarkTheme());
     }
 
     @Test
     void themeSwitchingWorksWhenEventThreadHasNoContextClassLoader() {
-        Scene scene = application.scene();
+        var settings = application.settings();
 
-        interact(() -> {
+        application.onFxThread(() -> {
             Thread eventThread = Thread.currentThread();
             ClassLoader originalClassLoader = eventThread.getContextClassLoader();
             eventThread.setContextClassLoader(null);
             try {
-                assertDoesNotThrow(() -> FintraxUI.applyTheme(scene, "dark"));
+                assertDoesNotThrow(settings::selectThemeDark);
                 assertNull(eventThread.getContextClassLoader(), "theme switch should restore the event thread loader");
                 assertTrue(application.isDarkTheme());
             } finally {
@@ -205,10 +203,9 @@ class NavigationTest extends AbstractUITest {
 
     @Test
     void newDialogsInheritCurrentThemeAndFintraxStyles() {
-        Scene scene = application.scene();
-        interact(() -> FintraxUI.applyTheme(scene, "dark"));
+        application.settings().selectThemeDark();
         DialogPane[] pane = new DialogPane[1];
-        interact(() -> {
+        application.onFxThread(() -> {
             Dialog<Button> dialog = new Dialog<>();
             FintraxUI.configureDialog(dialog);
             pane[0] = dialog.getDialogPane();
@@ -238,7 +235,7 @@ class NavigationTest extends AbstractUITest {
     @Test
     void selectedTransactionsUseDarkAccentAndKeepColumnBordersInBothThemes() {
         TransactionService transactionService = applicationContext.getBean(TransactionService.class);
-        interact(() -> {
+        application.onFxThread(() -> {
             transactionService.createTransaction(Transaction.builder()
                     .originalPayee("Border sample one")
                     .bookingDate(LocalDate.of(2026, 10, 21))
@@ -250,15 +247,20 @@ class NavigationTest extends AbstractUITest {
                     .amount(new BigDecimal("20.00"))
                     .build());
         });
-        TransactionViewPOM transactions = application.menu().clickMenuItemTransactions();
-        TransactionTablePOM table = transactions.table();
         Color[] borderColors = new Color[4];
         Color[] stripedSelectionColors = new Color[2];
 
         for (int themeIndex = 0; themeIndex < 2; themeIndex++) {
             String theme = themeIndex == 0 ? "light" : "dark";
             int colorIndex = themeIndex * 2;
-            application.applyTheme(theme);
+            SettingsViewPOM settings = application.settings();
+            if (themeIndex == 0) {
+                settings.selectThemeLight();
+            } else {
+                settings.selectThemeDark();
+            }
+            TransactionViewPOM transactions = application.menu().clickMenuItemTransactions();
+            TransactionTablePOM table = transactions.table();
             table.clearSelection().selectRow(1).layout();
             stripedSelectionColors[colorIndex / 2] = table.rowBackgroundColor(1);
             assertEquals(Color.WHITE, table.cellTextColor(1, "amount-positive"),
@@ -278,12 +280,12 @@ class NavigationTest extends AbstractUITest {
 
     @Test
     void changingThemeFromSettingsUpdatesTheOpenWindowImmediately() {
-        var settings = application.menu().openSettings();
+        application.settings().selectThemeLight();
         var previousBackground = application.contentBackground();
         assertNotNull(previousBackground);
 
         for (String theme : new String[]{"Dark", "Light", "Dark"}) {
-            settings.setTheme(theme);
+            application.settings().selectTheme(theme);
             var currentBackground = application.contentBackground();
             assertNotEquals(previousBackground, currentBackground,
                     "content surface should update immediately after switching to " + theme);

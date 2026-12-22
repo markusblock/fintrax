@@ -11,6 +11,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import org.testfx.api.FxRobot;
 import org.fintrax.ui.FintraxUI;
 import org.kordamp.ikonli.javafx.FontIcon;
 
@@ -18,8 +19,8 @@ import java.util.List;
 
 /** View POM for bank account cards and their edit flow. */
 public class BankAccountsViewPOM extends ViewPOM {
-    public BankAccountsViewPOM(Parent viewRoot) {
-        super(viewRoot);
+    public BankAccountsViewPOM(Parent viewRoot, FxRobot fxRobot) {
+        super(viewRoot, fxRobot);
     }
 
     public void applyTheme(String theme) {
@@ -66,7 +67,7 @@ public class BankAccountsViewPOM extends ViewPOM {
     public AccountEditorPOM editAccount(Long accountId) {
         Platform.runLater(() -> button("#editAccountButton-" + accountId).fire());
         waitFor(() -> findOwnedDialogRoot("#saveAccountButton") != null);
-        return read(() -> new AccountEditorPOM(findOwnedDialogRoot("#saveAccountButton")));
+        return read(() -> new AccountEditorPOM(findOwnedDialogRoot("#saveAccountButton"), fxRobot()));
     }
 
     public Window ownerWindow() {
@@ -75,12 +76,12 @@ public class BankAccountsViewPOM extends ViewPOM {
 
     public SyncProgressDialogPOM syncProgressDialog() {
         waitFor(() -> findOwnedDialogRoot("#syncProgressOverview") != null);
-        return read(() -> new SyncProgressDialogPOM(findOwnedDialogRoot("#syncProgressOverview")));
+        return read(() -> new SyncProgressDialogPOM(findOwnedDialogRoot("#syncProgressOverview"), fxRobot()));
     }
 
     public RuleReviewDialogPOM ruleReviewDialog() {
         waitFor(() -> findOwnedDialogRoot("#ruleReviewTable") != null);
-        return read(() -> new RuleReviewDialogPOM(findOwnedDialogRoot("#ruleReviewTable")));
+        return read(() -> new RuleReviewDialogPOM(findOwnedDialogRoot("#ruleReviewTable"), fxRobot()));
     }
 
     private VBox accountCard(Long accountId) {

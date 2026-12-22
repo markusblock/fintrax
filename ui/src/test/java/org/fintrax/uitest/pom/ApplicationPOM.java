@@ -2,12 +2,11 @@ package org.fintrax.uitest.pom;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
-import javafx.scene.Scene;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Paint;
-import org.fintrax.ui.FintraxUI;
+import org.testfx.api.FxRobot;
 
 /**
  * Root POM for the application's main window ({@code main.fxml}). Wraps the
@@ -17,12 +16,12 @@ import org.fintrax.ui.FintraxUI;
 public class ApplicationPOM extends ViewPOM {
     private final ViewReloader reloader;
 
-    public ApplicationPOM(Parent appRoot) {
-        this(appRoot, null);
+    public ApplicationPOM(Parent appRoot, FxRobot fxRobot) {
+        this(appRoot, fxRobot, null);
     }
 
-    public ApplicationPOM(Parent appRoot, ViewReloader reloader) {
-        super(appRoot);
+    public ApplicationPOM(Parent appRoot, FxRobot fxRobot, ViewReloader reloader) {
+        super(appRoot, fxRobot);
         this.reloader = reloader;
     }
 
@@ -30,7 +29,7 @@ public class ApplicationPOM extends ViewPOM {
 
     /** The sidebar navigation menu. */
     public AppMenuPOM menu() {
-        return new AppMenuPOM(typed("sidebar", VBox.class), scope(), reloader);
+        return new AppMenuPOM(typed("sidebar", VBox.class), fxRobot(), scope(), reloader);
     }
 
     /**
@@ -38,27 +37,31 @@ public class ApplicationPOM extends ViewPOM {
      * via {@link #menu()}; fails when no view is loaded.
      */
     public TransactionViewPOM transactions() {
-        return new TransactionViewPOM(currentViewRoot(), reloader);
+        return new TransactionViewPOM(currentViewRoot(), fxRobot(), reloader);
     }
 
     public ClassificationsViewPOM classifications() {
-        return new ClassificationsViewPOM(currentViewRoot(), reloader);
+        return new ClassificationsViewPOM(currentViewRoot(), fxRobot(), reloader);
     }
 
     public RulesViewPOM rules() {
-        return new RulesViewPOM(currentViewRoot());
+        return new RulesViewPOM(currentViewRoot(), fxRobot());
     }
 
     public BankAccountsViewPOM bankAccounts() {
-        return new BankAccountsViewPOM(currentViewRoot());
+        return new BankAccountsViewPOM(currentViewRoot(), fxRobot());
     }
 
     public ActivityLogViewPOM activityLog() {
-        return new ActivityLogViewPOM(currentViewRoot(), reloader);
+        return new ActivityLogViewPOM(currentViewRoot(), fxRobot(), reloader);
     }
 
+    /** Navigates to the settings view and returns its composed POM. */
     public SettingsViewPOM settings() {
-        return new SettingsViewPOM(currentViewRoot());
+        if (read(() -> currentViewRoot().lookup("#themeCombo") != null)) {
+            return new SettingsViewPOM(currentViewRoot(), fxRobot());
+        }
+        return menu().openSettings();
     }
 
     public Parent currentViewRoot() {
@@ -75,14 +78,6 @@ public class ApplicationPOM extends ViewPOM {
 
     public boolean isControllerLoaded(String controllerClassName) {
         return read(() -> currentViewRoot().getProperties().containsKey(controllerClassName));
-    }
-
-    public Scene scene() {
-        return read(() -> scope().getScene());
-    }
-
-    public void applyTheme(String theme) {
-        interact(() -> FintraxUI.applyTheme(scope().getScene(), theme));
     }
 
     public Paint contentBackground() {

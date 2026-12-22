@@ -25,7 +25,8 @@ class ActivityLogControllerTest extends AbstractUITest {
 
     @Override
     public void start(Stage stage) throws Exception {
-        view = showView(stage, "activityLog", ActivityLogViewPOM::new);
+        view = showView(stage, "activityLog", (root, reloader) ->
+                new ActivityLogViewPOM(root, this, reloader));
     }
 
     @Test

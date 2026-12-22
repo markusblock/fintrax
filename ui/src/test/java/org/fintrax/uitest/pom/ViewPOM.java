@@ -12,6 +12,7 @@ import javafx.scene.control.MenuButton;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TreeView;
 import javafx.scene.control.TextField;
+import org.testfx.api.FxRobot;
 
 /**
  * Subclass of {@link AbstractPOM} that adds scoped element lookup against a loaded
@@ -23,8 +24,8 @@ public abstract class ViewPOM extends AbstractPOM {
 
     private final Parent scopeRoot;
 
-    protected ViewPOM(Parent scopeRoot) {
-        super();
+    protected ViewPOM(Parent scopeRoot, FxRobot fxRobot) {
+        super(scopeRoot, fxRobot);
         this.scopeRoot = scopeRoot;
     }
 

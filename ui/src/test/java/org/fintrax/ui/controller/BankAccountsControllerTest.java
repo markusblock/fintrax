@@ -68,7 +68,7 @@ class BankAccountsControllerTest extends AbstractUITest {
         olderTransaction = transaction("old-sync", "SYNC old");
         newTransaction = transaction("new-sync", "SYNC new");
 
-        view = showView(stage, "bankAccounts", (root, reloader) -> new BankAccountsViewPOM(root));
+        view = showView(stage, "bankAccounts", (root, reloader) -> new BankAccountsViewPOM(root, this));
         Parent root = initialRoot();
         controller = (BankAccountsController) root.getProperties().get(BankAccountsController.class.getName());
     }
@@ -226,7 +226,7 @@ class BankAccountsControllerTest extends AbstractUITest {
             Map<Long, String> failures = new LinkedHashMap<>();
             AtomicReference<SyncProgressDialog> progressDialogRef = new AtomicReference<>();
 
-            interact(() -> {
+            view.onFxThread(() -> {
                 SyncProgressDialog progressDialog = new SyncProgressDialog(
                         view.ownerWindow());
                 progressDialogRef.set(progressDialog);
@@ -270,7 +270,7 @@ class BankAccountsControllerTest extends AbstractUITest {
         AtomicBoolean cancelled = new AtomicBoolean();
         AtomicReference<SyncProgressDialog> progressDialogRef = new AtomicReference<>();
 
-        interact(() -> {
+        view.onFxThread(() -> {
             SyncProgressDialog progressDialog = new SyncProgressDialog(view.ownerWindow());
             progressDialog.setCancelAction(() -> cancelled.set(true));
             progressDialog.show(List.of(target));

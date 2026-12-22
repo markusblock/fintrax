@@ -2,6 +2,7 @@ package org.fintrax.uitest.pom;
 
 import javafx.application.Platform;
 import javafx.scene.Parent;
+import org.testfx.api.FxRobot;
 import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
@@ -10,8 +11,8 @@ import org.kordamp.ikonli.javafx.FontIcon;
 
 /** POM for the sync progress and report dialog. */
 public class SyncProgressDialogPOM extends ViewPOM {
-    public SyncProgressDialogPOM(Parent dialogRoot) {
-        super(dialogRoot);
+    public SyncProgressDialogPOM(Parent dialogRoot, FxRobot fxRobot) {
+        super(dialogRoot, fxRobot);
     }
 
     public boolean isShowing() {

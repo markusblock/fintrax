@@ -9,6 +9,7 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.Tooltip;
+import org.testfx.api.FxRobot;
 import org.fintrax.config.I18n;
 import org.fintrax.model.ActivityLog;
 
@@ -25,8 +26,8 @@ public class ActivityLogTablePOM extends ViewPOM {
     private static final List<String> COLUMN_IDS = List.of(TIMESTAMP_COLUMN_ID, ACTION_COLUMN_ID,
             ENTITY_TYPE_COLUMN_ID, ENTITY_ID_COLUMN_ID, DESCRIPTION_COLUMN_ID);
 
-    public ActivityLogTablePOM(Parent viewRoot) {
-        super(viewRoot);
+    public ActivityLogTablePOM(Parent viewRoot, FxRobot fxRobot) {
+        super(viewRoot, fxRobot);
     }
 
     public List<ActivityLog> items() {

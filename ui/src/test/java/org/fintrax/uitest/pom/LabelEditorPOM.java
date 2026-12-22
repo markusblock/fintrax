@@ -4,12 +4,13 @@ import javafx.scene.Parent;
 import javafx.scene.control.ColorPicker;
 import javafx.scene.control.TextField;
 import javafx.scene.paint.Color;
+import org.testfx.api.FxRobot;
 
 /** Typed POM for creating or editing a classification label. */
 public class LabelEditorPOM extends EditorDialogPOM {
 
-    public LabelEditorPOM(Parent dialogRoot) {
-        super(dialogRoot);
+    public LabelEditorPOM(Parent dialogRoot, FxRobot fxRobot) {
+        super(dialogRoot, fxRobot);
     }
 
     /** Sets the label name. */

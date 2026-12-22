@@ -72,8 +72,9 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Override
     public void start(Stage stage) throws Exception {
-        view = showView(stage, "classifications", ClassificationsViewPOM::new);
-        useAllTimeDatePreset(initialRoot());
+        view = showView(stage, "classifications", (root, reloader) ->
+                new ClassificationsViewPOM(root, this, reloader));
+        view.filters().setDatePreset("ALL_TIME");
     }
 
     @BeforeEach
@@ -652,7 +653,7 @@ class ClassificationsViewTest extends AbstractUITest {
         List<Label> labels = List.of(testData.labelA, testData.labelB, testData.labelC);
         HBox chips = LabelChipFactory.createAll(labels);
 
-        interact(() -> {
+        view.onFxThread(() -> {
             new Scene(chips, 100, 30);
             chips.applyCss();
             chips.resize(100, 30);

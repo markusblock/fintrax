@@ -4,8 +4,12 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.TitledPane;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
+import javafx.scene.control.ScrollPane;
+import org.testfx.api.FxRobot;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,8 +20,8 @@ import java.util.List;
  */
 public class DetailPanelPOM extends ViewPOM {
 
-    public DetailPanelPOM(Parent scopeRoot) {
-        super(scopeRoot);
+    public DetailPanelPOM(Parent scopeRoot, FxRobot fxRobot) {
+        super(scopeRoot, fxRobot);
     }
 
     // ── Open / close state ──────────────────────────────────────────────────
@@ -53,6 +57,11 @@ public class DetailPanelPOM extends ViewPOM {
         return this;
     }
 
+    public DetailPanelPOM toggle() {
+        interact(() -> typed("#detailToggleButton", Button.class).fire());
+        return this;
+    }
+
     // ── Property values ─────────────────────────────────────────────────────
 
     public String amount()                    { return labelText("#amountValue"); }
@@ -84,6 +93,58 @@ public class DetailPanelPOM extends ViewPOM {
         return read(() -> typed("#bookingStatusValue", Label.class).getStyleClass().contains("pending"));
     }
 
+    public boolean hasNoEditableFieldsOrSaveAction() {
+        return read(() -> List.of("#payeeField", "#noteArea", "#detailCategoryButton",
+                        "#detailLabelsButton", "#detailSaveButton").stream()
+                .noneMatch(selector -> scope().lookup(selector) != null));
+    }
+
+    public boolean propertyIsVisible(String property) {
+        return read(() -> {
+            Node key = lookup(propertyId(property, "Key"));
+            Node value = lookup(propertyId(property, "Value"));
+            return key.isVisible() && key.isManaged() && value.isVisible() && value.isManaged();
+        });
+    }
+
+    public boolean propertyIsEmpty(String property) {
+        return read(() -> {
+            Node value = lookup(propertyId(property, "Value"));
+            if (value instanceof Labeled labeled) return labeled.getText().isEmpty();
+            if (value instanceof FlowPane flowPane) return flowPane.getChildren().isEmpty();
+            throw new IllegalArgumentException("Unsupported detail property: " + property);
+        });
+    }
+
+    public int propertyLabelColumn(String property) {
+        return read(() -> GridPane.getColumnIndex(typed(propertyId(property, "Key"), Node.class)));
+    }
+
+    public int propertyValueColumn(String property) {
+        return read(() -> GridPane.getColumnIndex(typed(propertyId(property, "Value"), Node.class)));
+    }
+
+    public boolean propertyLabelWraps(String property) {
+        return read(() -> typed(propertyId(property, "Key"), Label.class).isWrapText());
+    }
+
+    public String propertyLabelText(String property) {
+        return read(() -> typed(propertyId(property, "Key"), Label.class).getText());
+    }
+
+    public boolean viewportFitsContent() {
+        return read(() -> {
+            ScrollPane viewport = typed("#detailScrollPane", ScrollPane.class);
+            GridPane form = typed("#detailForm", GridPane.class);
+            double width = viewport.getViewportBounds().getWidth();
+            return width > 0 && viewport.getViewportBounds().getHeight() + 1 >= form.prefHeight(width);
+        });
+    }
+
+    public double panelHeight() {
+        return read(() -> lookup("#detailPanel").getBoundsInParent().getHeight());
+    }
+
     // ── Labels ──────────────────────────────────────────────────────────────
 
     /** Returns the label chips displayed in the details panel. */
@@ -91,7 +152,7 @@ public class DetailPanelPOM extends ViewPOM {
         return read(() -> {
             List<LabelChipPOM> chips = new ArrayList<>();
             for (Node child : typed("#labelsValue", FlowPane.class).getChildren()) {
-                if (child instanceof Label label) chips.add(new LabelChipPOM(label));
+                if (child instanceof Label label) chips.add(new LabelChipPOM(label, fxRobot()));
             }
             return List.copyOf(chips);
         });
@@ -119,5 +180,9 @@ public class DetailPanelPOM extends ViewPOM {
 
     private String labelText(String fxId) {
         return read(() -> typed(fxId, Label.class).getText());
+    }
+
+    private static String propertyId(String property, String suffix) {
+        return "#" + property + suffix;
     }
 }

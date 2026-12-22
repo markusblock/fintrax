@@ -1,8 +1,16 @@
 package org.fintrax.uitest.pom;
 
 import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Labeled;
+import javafx.scene.input.KeyCode;
+import org.testfx.api.FxRobot;
 
 import java.time.Duration;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -16,8 +24,63 @@ import java.util.stream.Stream;
  * in {@link ViewPOM} where a loaded JavaFX root actually exists.
  */
 public abstract class AbstractPOM {
+    private final Node scopeNode;
+    private final FxRobot fxRobot;
 
-    protected AbstractPOM() { }
+    protected AbstractPOM(Node scopeNode, FxRobot fxRobot) {
+        this.scopeNode = Objects.requireNonNull(scopeNode, "scopeNode");
+        this.fxRobot = Objects.requireNonNull(fxRobot, "fxRobot");
+    }
+
+    protected final Node scopeNode() {
+        return scopeNode;
+    }
+
+    protected final FxRobot fxRobot() {
+        return fxRobot;
+    }
+
+    public <T extends Node> T findNode(String selector) {
+        @SuppressWarnings("unchecked")
+        T result = (T) fxRobot.lookup(selector).query();
+        return result;
+    }
+
+    public <T extends Node> T findNode(String selector, Class<T> type) {
+        return type.cast(fxRobot.lookup(selector).query());
+    }
+
+    public Button findButton(String selector) {
+        return findNode(selector, Button.class);
+    }
+
+    public Labeled findLabeled(String selector) {
+        return findNode(selector, Labeled.class);
+    }
+
+    public Set<Node> findNodes(String selector) {
+        return fxRobot.lookup(selector).queryAll();
+    }
+
+    public Optional<Node> findOptionalNode(String selector) {
+        return fxRobot.lookup(selector).tryQuery();
+    }
+
+    public void onFxThread(Runnable action) {
+        fxRobot.interact(action);
+    }
+
+    public void movePointerTo(Node node) {
+        fxRobot.moveTo(node);
+    }
+
+    public void pressKey(KeyCode key) {
+        fxRobot.press(key);
+    }
+
+    public void pauseForMillis(long millis) {
+        fxRobot.sleep(millis);
+    }
 
     /** Default timeout for bounded waits. Overridden via {@link #defaultTimeout()} per subclass. */
     public static final Duration DEFAULT_WAIT_TIMEOUT = Duration.ofSeconds(5);

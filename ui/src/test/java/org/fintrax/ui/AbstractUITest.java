@@ -2,7 +2,6 @@ package org.fintrax.ui;
 
 import javafx.scene.Parent;
 import javafx.scene.Scene;
-import javafx.scene.control.ComboBox;
 import javafx.stage.Stage;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -109,16 +108,6 @@ public abstract class AbstractUITest extends ApplicationTest {
     protected void createTestScene(Stage stage, Parent root) {
         stage.setScene(createTestScene(root));
         stage.show();
-    }
-
-    protected void useAllTimeDatePreset(Parent root) {
-        root.applyCss();
-        ComboBox<?> datePresetFilter = (ComboBox<?>) root.lookup("#datePresetFilter");
-        int allTimeIndex = datePresetFilter.getItems().stream()
-                .filter(preset -> "ALL_TIME".equals(preset.toString()))
-                .mapToInt(datePresetFilter.getItems()::indexOf)
-                .findFirst().orElseThrow();
-        datePresetFilter.getSelectionModel().select(allTimeIndex);
     }
 
     protected CategoryService categoryService() {

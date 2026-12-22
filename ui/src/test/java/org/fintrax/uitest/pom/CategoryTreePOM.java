@@ -12,6 +12,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import org.fintrax.config.I18n;
+import org.testfx.api.FxRobot;
 
 import java.util.List;
 
@@ -24,10 +25,10 @@ public class CategoryTreePOM extends ViewPOM {
     private final SearchFieldPOM search;
     private final TreeViewPOM<String> tree;
 
-    public CategoryTreePOM(Parent scopeRoot) {
-        super(scopeRoot);
-        this.search = SearchFieldPOM.resolve(scopeRoot, "#classificationSearchField");
-        this.tree = new TreeViewPOM<>(typed("#classificationTree", javafx.scene.control.TreeView.class));
+    public CategoryTreePOM(Parent scopeRoot, FxRobot fxRobot) {
+        super(scopeRoot, fxRobot);
+        this.search = SearchFieldPOM.resolve(scopeRoot, "#classificationSearchField", fxRobot);
+        this.tree = new TreeViewPOM<>(typed("#classificationTree", javafx.scene.control.TreeView.class), fxRobot);
     }
 
     // ── Composed controls ───────────────────────────────────────────────────
@@ -189,7 +190,7 @@ public class CategoryTreePOM extends ViewPOM {
         TreeCell<String> cell = cellFor(item);
         Label label = read(() -> cell.getGraphic() instanceof Label labelGraphic ? labelGraphic : null);
         if (label == null) throw new ElementNotFoundException("No label chip for item: " + item.getValue());
-        return new LabelChipPOM(label);
+        return new LabelChipPOM(label, fxRobot());
     }
 
     // ── Internal helpers ────────────────────────────────────────────────────

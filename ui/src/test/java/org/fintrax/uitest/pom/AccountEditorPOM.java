@@ -5,12 +5,13 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import org.testfx.api.FxRobot;
 import org.fintrax.model.AccountType;
 
 /** POM for the edit bank account dialog. */
 public class AccountEditorPOM extends ViewPOM {
-    public AccountEditorPOM(Parent dialogRoot) {
-        super(dialogRoot);
+    public AccountEditorPOM(Parent dialogRoot, FxRobot fxRobot) {
+        super(dialogRoot, fxRobot);
     }
 
     public boolean syncExcluded() {

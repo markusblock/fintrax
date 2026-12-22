@@ -7,8 +7,16 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.geometry.Bounds;
+import org.testfx.api.FxRobot;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.PickResult;
+import javafx.event.Event;
 import org.fintrax.config.I18n;
+import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -27,10 +35,10 @@ public class FilterPanelPOM extends ViewPOM {
     private final SearchFieldPOM searchField;
     private final DropdownPickerPOM picker;
 
-    public FilterPanelPOM(Parent scopeRoot) {
-        super(scopeRoot);
-        this.searchField = SearchFieldPOM.resolve(scopeRoot, "#searchField");
-        this.picker = new DropdownPickerPOM(scopeRoot);
+    public FilterPanelPOM(Parent scopeRoot, FxRobot fxRobot) {
+        super(scopeRoot, fxRobot);
+        this.searchField = SearchFieldPOM.resolve(scopeRoot, "#searchField", fxRobot);
+        this.picker = new DropdownPickerPOM(scopeRoot, fxRobot);
     }
 
     // ── Search ──────────────────────────────────────────────────────────────
@@ -78,14 +86,91 @@ public class FilterPanelPOM extends ViewPOM {
         return !isExpanded();
     }
 
+    /** Returns whether the collapsed additional-filter section is visible. */
+    public boolean areAdditionalFiltersVisible() {
+        return read(() -> lookup("#additionalFilters").isVisible());
+    }
+
     /** Returns whether the main transaction search field is visible. */
     public boolean isSearchVisible() {
         return read(() -> textField("#searchField").isVisible());
     }
 
+    /** Focuses the transaction search field, dismissing any open picker. */
+    public FilterPanelPOM focusSearchField() {
+        fxRobot().clickOn(textField("#searchField"));
+        return this;
+    }
+
+    /** Sends an outside press to the search field so an open popup can dismiss. */
+    public FilterPanelPOM pressSearchFieldOutsidePicker() {
+        TextField search = textField("#searchField");
+        MouseEvent pressed = new MouseEvent(MouseEvent.MOUSE_PRESSED,
+                1, 1, 1, 1, MouseButton.PRIMARY, 1,
+                false, false, false, false,
+                true, false, false, true, false, true,
+                new PickResult(search, 1, 1));
+        fxRobot().interact(() -> Event.fireEvent(search, pressed));
+        return this;
+    }
+
     /** Returns whether the date preset selector is visible. */
     public boolean isDatePresetVisible() {
         return read(() -> comboBox("#datePresetFilter").isVisible());
+    }
+
+    public boolean areDateFieldsVisible() {
+        return read(() -> datePicker("#fromDateFilter").isVisible()
+                && datePicker("#toDateFilter").isVisible());
+    }
+
+    public boolean isClearButtonVisible() {
+        return read(() -> button("#clearFiltersButton").isVisible());
+    }
+
+    public String clearButtonText() {
+        return read(() -> button("#clearFiltersButton").getText());
+    }
+
+    public String clearButtonAccessibleText() {
+        return read(() -> button("#clearFiltersButton").getAccessibleText());
+    }
+
+    public String clearButtonIcon() {
+        return read(() -> iconLiteral(button("#clearFiltersButton")));
+    }
+
+    public boolean isAdditionalFiltersToggleVisible() {
+        return read(() -> button("#toggleAdditionalFiltersButton").isVisible());
+    }
+
+    public String additionalFiltersToggleText() {
+        return read(() -> button("#toggleAdditionalFiltersButton").getText());
+    }
+
+    public String additionalFiltersToggleAccessibleText() {
+        return read(() -> button("#toggleAdditionalFiltersButton").getAccessibleText());
+    }
+
+    public String additionalFiltersToggleIcon() {
+        return read(() -> iconLiteral(button("#toggleAdditionalFiltersButton")));
+    }
+
+    public boolean filterActionsShareParent() {
+        return read(() -> button("#clearFiltersButton").getParent()
+                == button("#toggleAdditionalFiltersButton").getParent());
+    }
+
+    public FilterButtonLayout labelFilterButtonLayout() {
+        return read(() -> {
+            Button labelButton = button("#labelFilterButton");
+            Button categoryButton = button("#categoryFilter");
+            Node dropdownIcon = ((HBox) labelButton.getGraphic()).getChildren().getLast();
+            Bounds buttonBounds = labelButton.localToScene(labelButton.getBoundsInLocal());
+            Bounds iconBounds = dropdownIcon.localToScene(dropdownIcon.getBoundsInLocal());
+            return new FilterButtonLayout(labelButton.getHeight(), categoryButton.getHeight(),
+                    buttonBounds.getMaxX() - iconBounds.getMaxX());
+        });
     }
 
     /** Returns the collapsed filter summary text. */
@@ -292,6 +377,15 @@ public class FilterPanelPOM extends ViewPOM {
         return this;
     }
 
+    /** Toggles the label picker and waits for the resulting popup state. */
+    public FilterPanelPOM toggleLabelPicker() {
+        boolean wasOpen = picker.isOpen();
+        interact(() -> button("#labelFilterButton").fire());
+        if (wasOpen) picker.waitUntilClosed();
+        else picker.waitUntilOpen();
+        return this;
+    }
+
     /** Opens the label picker, checks each listed label, and saves the selection. */
     public FilterPanelPOM selectLabels(Set<String> labelNames) {
         openLabelPicker();
@@ -317,4 +411,10 @@ public class FilterPanelPOM extends ViewPOM {
         DateTimeFormatter formatter = DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.SHORT);
         return date.format(formatter.withLocale(I18n.getCurrentLocale()));
     }
+
+    private static String iconLiteral(Button button) {
+        return button.getGraphic() instanceof FontIcon icon ? icon.getIconLiteral() : null;
+    }
+
+    public record FilterButtonLayout(double labelHeight, double categoryHeight, double dropdownRightGap) { }
 }

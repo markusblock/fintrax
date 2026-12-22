@@ -3,6 +3,7 @@ package org.fintrax.uitest.pom;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import org.testfx.api.FxRobot;
 
 import java.util.List;
 
@@ -15,7 +16,8 @@ public class TreeViewPOM<T> extends AbstractPOM {
 
     private final TreeView<T> delegate;
 
-    protected TreeViewPOM(TreeView<T> delegate) {
+    protected TreeViewPOM(TreeView<T> delegate, FxRobot fxRobot) {
+        super(delegate, fxRobot);
         this.delegate = delegate;
     }
 
