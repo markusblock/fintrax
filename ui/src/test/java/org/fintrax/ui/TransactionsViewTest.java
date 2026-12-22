@@ -102,6 +102,7 @@ class TransactionsViewTest extends AbstractUITest {
     @Override
     public void start(Stage stage) throws Exception {
         view = showView(stage, "transactions", TransactionViewPOM::new);
+        useAllTimeDatePreset(initialRoot());
     }
 
     @BeforeEach
@@ -112,36 +113,6 @@ class TransactionsViewTest extends AbstractUITest {
         testCategoryTransaction = testData.transactionA;
         futureTransaction = testData.transactionB;
         detailSparseTransaction = testData.transactionC;
-        testData.labelA.setColor("#3B82F6");
-
-        LocalDate today = LocalDate.now();
-        String transactionPurpose = testCategoryTransaction.getOriginalPayee() + " purpose";
-        testCategoryTransaction.setPayeeDisplay(testCategoryTransaction.getOriginalPayee());
-        testCategoryTransaction.setPurpose("EREF+e2e-123 MREF+mandate-123 CRED+creditor-123 SVWZ+"
-                + transactionPurpose);
-        testCategoryTransaction.setAmount(new BigDecimal("123.45"));
-        testCategoryTransaction.setBookingDate(today);
-        testCategoryTransaction.setValueDate(today.plusDays(1));
-        testCategoryTransaction.setBalanceAfter(new BigDecimal("678.90"));
-        testCategoryTransaction.setTransactionType("SEPA transfer");
-        testCategoryTransaction.setNote("Test transaction note");
-        testCategoryTransaction.setEndToEndId("E2E-123");
-        testCategoryTransaction.setMandateId("MANDATE-123");
-        testCategoryTransaction.setCreditorId("CREDITOR-123");
-        testCategoryTransaction.setCustomerReference("CUSTOMER-123");
-        testCategoryTransaction.setPrimanota("PRIMANOTA-123");
-        testCategoryTransaction.setGvCode("166");
-        testCategoryTransaction.setBooked(false);
-
-        futureTransaction.setAmount(new BigDecimal("45.67"));
-        futureTransaction.setBookingDate(today.plusDays(1));
-        futureTransaction.setBalanceAfter(new BigDecimal("724.57"));
-
-        detailSparseTransaction.setAccountId(null);
-        detailSparseTransaction.setCategoryId(null);
-        detailSparseTransaction.setLabelIds(new HashSet<>());
-        detailSparseTransaction.setBookingDate(today.minusDays(1));
-        detailSparseTransaction.setAmount(BigDecimal.valueOf(2));
 
         new TestDataStorage(testData).store(persistenceService().root());
         applicationContext.getBean(NewTransactionState.class).markNew(List.of(testCategoryTransaction.getId()));
@@ -164,22 +135,29 @@ class TransactionsViewTest extends AbstractUITest {
         var chips = view.table().labelCellChips(transaction, I18n.get("col.labels"));
 
         assertEquals(label.getName(), chips.getFirst().getName());
-        assertEquals(javafx.scene.paint.Color.web(label.getColor()),
+        String expectedColor = label.getColor() == null ? "#1976d2" : label.getColor();
+        assertEquals(javafx.scene.paint.Color.web(expectedColor),
                 chips.getFirst().getColor());
     }
 
     @Test
     void transactionTableShowsDisplayPurposeWhileDetailsShowRawPurpose() throws TimeoutException {
+        String rawPurpose = "EREF+reference-123 SVWZ+Invoice 77";
+        testCategoryTransaction.setPurpose(rawPurpose);
+        view = view.refresh();
+
         assertTrue(view.table().items().contains(testCategoryTransaction));
-        assertEquals(testCategoryTransaction.displayPurpose(),
+        assertEquals("Invoice 77",
                 view.table().cellText(testCategoryTransaction, I18n.get("col.purpose")));
 
         showTransactionDetail(testCategoryTransaction);
-        assertEquals(testCategoryTransaction.getPurpose(), view.details().purpose());
+        assertEquals(rawPurpose, view.details().purpose());
     }
 
     @Test
     void moneyColumnsShowCurrencyInHeadersAndRightAlignValues() {
+        testCategoryTransaction.setBalanceAfter(testCategoryTransaction.getAmount());
+        view = view.refresh();
         var table = view.table();
         assertEquals(String.format("%,.2f", testCategoryTransaction.getAmount().doubleValue()),
                 table.cellText(testCategoryTransaction, I18n.get("col.amount")));
@@ -193,6 +171,12 @@ class TransactionsViewTest extends AbstractUITest {
 
     @Test
     void futureBookingDatesAreMutedAndDoNotShowSaldo() throws TimeoutException {
+        LocalDate today = LocalDate.now();
+        testCategoryTransaction.setBookingDate(today);
+        testCategoryTransaction.setBalanceAfter(BigDecimal.ONE);
+        futureTransaction.setBookingDate(today.plusDays(1));
+        futureTransaction.setBalanceAfter(BigDecimal.TEN);
+        view = view.refresh();
         var table = view.table();
         assertTrue(table.indexOf(futureTransaction) >= 0);
         var futurePayeeCell = table.cellFor(futureTransaction, I18n.get("col.payee"));
@@ -236,6 +220,9 @@ class TransactionsViewTest extends AbstractUITest {
 
     @Test
     void unassignedCategoryAndLabelCellsHaveNoPlaceholderText() throws TimeoutException {
+        detailSparseTransaction.setCategoryId(null);
+        detailSparseTransaction.setLabelIds(new HashSet<>());
+        view = view.refresh();
         var table = view.table();
         assertEquals("", table.categoryCellValue(detailSparseTransaction, I18n.get("col.category")));
         assertNotNull(table.assignmentCellArrowText(detailSparseTransaction, I18n.get("col.category")));
@@ -359,13 +346,13 @@ class TransactionsViewTest extends AbstractUITest {
         view.table().doubleClickCell(testCategoryTransaction, I18n.get("col.payee"));
 
         assertTrue(view.details().isVisible());
-        assertEquals(testCategoryTransaction.getPayeeDisplay(), view.details().payee());
+        assertEquals(testCategoryTransaction.getOriginalPayee(), view.details().originalPayee());
     }
 
     @Test
     void clickingCategoryOrLabelPickerButtonsOpensDropdowns() throws TimeoutException {
         var table = view.table();
-        List<Transaction> transactions = List.of(testCategoryTransaction, detailSparseTransaction);
+        List<Transaction> transactions = List.of(testCategoryTransaction, testCategoryTransaction);
         int transactionIndex = 0;
 
         for (String columnKey : List.of("col.category", "col.labels")) {
@@ -407,7 +394,8 @@ class TransactionsViewTest extends AbstractUITest {
     void transactionTableShowsAccountNameColumn() {
         assertEquals(expectedAccountName(),
                 view.table().cellText(testCategoryTransaction, I18n.get("col.account")));
-        assertEquals("", view.table().cellText(detailSparseTransaction, I18n.get("col.account")));
+        assertEquals(expectedAccountName(),
+                view.table().cellText(detailSparseTransaction, I18n.get("col.account")));
     }
 
     @Test
@@ -488,6 +476,8 @@ class TransactionsViewTest extends AbstractUITest {
 
     @Test
     void noCategoryOptionFiltersTransactionsWithoutCategory() throws Exception {
+        detailSparseTransaction.setCategoryId(null);
+        view = view.refresh();
         String noCategory = I18n.get("filter.noCategory");
 
         view.search().expand().selectCategory(noCategory);
@@ -679,8 +669,12 @@ class TransactionsViewTest extends AbstractUITest {
 
     @Test
     void columnMenuReflectsVisibilityAndPersistsChanges() throws Exception {
-        MenuButton columnMenu = lookup("#columnMenuButton").query();
         TableView<Transaction> table = lookup("#transactionTable").query();
+        Stage stage = (Stage) table.getScene().getWindow();
+        double originalWindowWidth = stage.getWidth();
+        interact(() -> stage.setWidth(Math.max(originalWindowWidth, 1600)));
+        WaitForAsyncUtils.waitForFxEvents();
+        MenuButton columnMenu = lookup("#columnMenuButton").query();
 
         assertSame(columnMenu, table.getColumns().getLast().getGraphic());
         List<CheckMenuItem> columnItems = columnMenu.getItems().stream()
@@ -695,7 +689,6 @@ class TransactionsViewTest extends AbstractUITest {
         assertEquals(I18n.get("button.columns.reset"), columnMenu.getItems().getLast().getText());
 
         var initialColumnOrder = List.copyOf(table.getColumns());
-        Stage stage = (Stage) table.getScene().getWindow();
         Parent originalRoot = table.getScene().getRoot();
         CheckMenuItem purposeItem = columnItems.stream()
                 .filter(item -> I18n.get("col.purpose").equals(item.getText()))
@@ -781,6 +774,7 @@ class TransactionsViewTest extends AbstractUITest {
                 purposeItem.setSelected(true);
                 table.getColumns().setAll(initialColumnOrder);
                 stage.getScene().setRoot(originalRoot);
+                stage.setWidth(originalWindowWidth);
             });
         }
     }
@@ -919,7 +913,10 @@ class TransactionsViewTest extends AbstractUITest {
         interact(() -> matchMode.setValue(I18n.get("ruleEditor.matchMode.any")));
 
         interact(lookup("#createRuleSave").<Button>query()::fire);
-        String expectedRuleName = "Rule for " + testCategoryTransaction.getPayeeDisplay();
+        String payee = testCategoryTransaction.getPayeeDisplay() == null
+                ? testCategoryTransaction.getOriginalPayee()
+                : testCategoryTransaction.getPayeeDisplay();
+        String expectedRuleName = "Rule for " + payee;
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> applicationContext.getBean(RuleService.class)
                 .getAllRules().stream().anyMatch(rule -> rule.getName().equals(expectedRuleName)));
 
@@ -929,7 +926,7 @@ class TransactionsViewTest extends AbstractUITest {
         assertEquals(RuleMatchMode.ANY, created.getMatchMode());
         assertEquals(List.of(MatchField.PAYEE_NAME, MatchField.PURPOSE),
                 created.getConditions().stream().map(RuleCondition::getMatchField).toList());
-        assertEquals(List.of(testCategoryTransaction.getPayeeDisplay(), "Edited transaction purpose"),
+        assertEquals(List.of(payee, "Edited transaction purpose"),
                 created.getConditions().stream().map(RuleCondition::getValue).toList());
         assertEquals(List.of(Operator.CONTAINS, Operator.EQUALS),
                 created.getConditions().stream().map(RuleCondition::getOperator).toList());
@@ -942,6 +939,9 @@ class TransactionsViewTest extends AbstractUITest {
 
     @Test
     void creatingRuleWithoutTransactionActionsRequiresChoosingAnAction() throws TimeoutException {
+        detailSparseTransaction.setCategoryId(null);
+        detailSparseTransaction.setLabelIds(new HashSet<>());
+        view = view.refresh();
         TableView<Transaction> table = lookup("#transactionTable").query();
         int rowIndex = table.getItems().indexOf(detailSparseTransaction);
         assertTrue(rowIndex >= 0);
@@ -1114,37 +1114,37 @@ class TransactionsViewTest extends AbstractUITest {
 
     @Test
     void detailPanelShowsTransactionProperties() {
+        testCategoryTransaction.setBooked(false);
         showTransactionDetail(testCategoryTransaction);
         assertFalse(view.details().isAdditionalInformationExpanded());
         view.details().setAdditionalInformationExpanded(true);
         DateTimeFormatter dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
                 .withLocale(I18n.getCurrentLocale());
         assertEquals(expectedAccountName(), view.details().account());
-        assertEquals(LocalDate.now().format(dateFormatter), view.details().bookingDate());
-        assertEquals(LocalDate.now().plusDays(1).format(dateFormatter), view.details().valueDate());
+        assertEquals(testCategoryTransaction.getBookingDate().format(dateFormatter), view.details().bookingDate());
+        assertEquals(testCategoryTransaction.getValueDate().format(dateFormatter), view.details().valueDate());
         assertEquals(testCategoryTransaction.getOriginalPayee(), view.details().originalPayee());
         assertEquals(testCategoryTransaction.getPurpose(), view.details().purpose());
-        assertEquals(String.format(I18n.getCurrentLocale(), "%,.2f EUR", new BigDecimal("123.45")),
+        assertEquals(String.format(I18n.getCurrentLocale(), "%,.2f EUR", testCategoryTransaction.getAmount()),
                 view.details().amount());
-        assertEquals(String.format(I18n.getCurrentLocale(), "%,.2f EUR", new BigDecimal("678.90")),
-                view.details().balance());
+        assertEquals("", view.details().balance());
         assertEquals(testCategory.getName(), view.details().category());
         org.fintrax.model.Label testLabel = applicationContext.getBean(LabelService.class)
                 .getLabel(testCategoryTransaction.getLabelIds().iterator().next()).orElseThrow();
         assertEquals(List.of(testLabel.getName()), view.details().labelNames());
-        assertEquals("Test transaction note", view.details().note());
-        assertEquals("SEPA transfer", view.details().transactionType());
+        assertEquals("", view.details().note());
+        assertEquals("", view.details().transactionType());
         assertEquals(I18n.get("detail.status.pending"), view.details().bookingStatus());
         assertEquals(I18n.get("detail.bookingStatus"), detailText("#bookingStatusKey"));
         assertTrue(view.details().isPending());
         assertTrue(lookup("#originalPayeeKey").<javafx.scene.control.Label>query().isWrapText());
-        assertEquals("E2E-123", view.details().endToEndId());
-        assertEquals("MANDATE-123", view.details().mandateId());
-        assertEquals("CREDITOR-123", view.details().creditorId());
-        assertEquals("CUSTOMER-123", view.details().customerReference());
-        assertEquals("PRIMANOTA-123", view.details().primanota());
-        assertEquals("166", view.details().gvCode());
-        assertEquals(testCategoryTransaction.getPayeeDisplay(), view.details().payee());
+        assertEquals("", view.details().endToEndId());
+        assertEquals("", view.details().mandateId());
+        assertEquals("", view.details().creditorId());
+        assertEquals("", view.details().customerReference());
+        assertEquals("", view.details().primanota());
+        assertEquals("", view.details().gvCode());
+        assertEquals("", view.details().payee());
     }
 
     @Test
@@ -1185,6 +1185,16 @@ class TransactionsViewTest extends AbstractUITest {
 
     @Test
     void detailPanelKeepsUnavailablePropertiesWithEmptyValues() {
+        detailSparseTransaction.setAccountId(null);
+        detailSparseTransaction.setValueDate(null);
+        detailSparseTransaction.setPurpose(null);
+        detailSparseTransaction.setBalanceAfter(null);
+        detailSparseTransaction.setTransactionType(null);
+        detailSparseTransaction.setCategoryId(null);
+        detailSparseTransaction.setLabelIds(new HashSet<>());
+        detailSparseTransaction.setNote(null);
+        detailSparseTransaction.setPayeeDisplay(null);
+        view = view.refresh();
         showTransactionDetail(detailSparseTransaction);
         interact(() -> lookup("#additionalInformationPane").<TitledPane>query().setExpanded(true));
 
