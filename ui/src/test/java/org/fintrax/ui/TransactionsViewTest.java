@@ -47,18 +47,21 @@ import org.fintrax.model.RuleAction;
 import org.fintrax.model.RuleCondition;
 import org.fintrax.model.RuleMatchMode;
 import org.fintrax.model.Transaction;
-import org.fintrax.service.AccountService;
 import org.fintrax.service.CategoryService;
 import org.fintrax.service.LabelService;
 import org.fintrax.service.RuleService;
 import org.fintrax.service.SettingsService;
 import org.fintrax.service.TransactionService;
+import org.fintrax.testkit.TestData;
+import org.fintrax.testkit.TestDataStorage;
 import org.fintrax.ui.controller.NewTransactionState;
 import org.fintrax.uitest.pom.TransactionTablePOM;
 import org.fintrax.uitest.pom.TransactionViewPOM;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 import org.testfx.util.WaitForAsyncUtils;
 
 import java.math.BigDecimal;
@@ -66,6 +69,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -82,6 +86,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TransactionsViewTest extends AbstractUITest {
     private TransactionViewPOM view;
+    private TestData testData;
     private Category testCategory;
     private Transaction testCategoryTransaction;
     private Transaction detailSparseTransaction;
@@ -96,50 +101,55 @@ class TransactionsViewTest extends AbstractUITest {
 
     @Override
     public void start(Stage stage) throws Exception {
-        testCategory = categoryService().createCategory("Cell category " + System.nanoTime(), null, null);
-        org.fintrax.model.Label label = applicationContext.getBean(LabelService.class)
-                .createLabel("Cell label " + System.nanoTime(), "#3B82F6", null);
-        org.fintrax.model.BankAccount detailAccount = applicationContext.getBean(AccountService.class)
-                .createAccount("DE89370400440532013000", null, "Detail test bank", "Test holder", null, null);
-        testCategoryTransaction = applicationContext.getBean(TransactionService.class).createTransaction(Transaction.builder()
-                .accountId(detailAccount.getId())
-                .originalPayee("Cell popup test")
-                .payeeDisplay("Display popup test")
-                .purpose("EREF+e2e-123 MREF+mandate-123 CRED+creditor-123 SVWZ+Test transaction purpose")
-                .amount(new BigDecimal("123.45"))
-                .bookingDate(LocalDate.now())
-                .valueDate(LocalDate.now().plusDays(1))
-                .balanceAfter(new BigDecimal("678.90"))
-                .transactionType("SEPA transfer")
-                .categoryId(testCategory.getId())
-                .labelIds(Set.of(label.getId()))
-                .note("Test transaction note")
-                .endToEndId("E2E-123")
-                .mandateId("MANDATE-123")
-                .creditorId("CREDITOR-123")
-                .customerReference("CUSTOMER-123")
-                .primanota("PRIMANOTA-123")
-                .gvCode("166")
-                .booked(false)
-                .build());
-        futureTransaction = applicationContext.getBean(TransactionService.class).createTransaction(Transaction.builder()
-                .accountId(detailAccount.getId())
-                .originalPayee("Future transaction test")
-                .amount(new BigDecimal("45.67"))
-                .bookingDate(LocalDate.now().plusDays(1))
-                .balanceAfter(new BigDecimal("724.57"))
-                .build());
-        for (int i = 0; i < 2; i++) {
-            Transaction transaction = applicationContext.getBean(TransactionService.class).createTransaction(Transaction.builder()
-                    .originalPayee("Context menu test " + i + " " + System.nanoTime())
-                    .bookingDate(LocalDate.now().minusDays(i + 1))
-                    .amount(BigDecimal.valueOf(i + 2))
-                    .build());
-            if (i == 0) detailSparseTransaction = transaction;
-        }
-        applicationContext.getBean(NewTransactionState.class).markNew(List.of(testCategoryTransaction.getId()));
-
         view = showView(stage, "transactions", TransactionViewPOM::new);
+    }
+
+    @BeforeEach
+    void setUpTestData(TestInfo testInfo) {
+        testData = TestData.simple(testInfo.getTestClass().orElseThrow().getName(),
+                testInfo.getTestMethod().orElseThrow().getName());
+        testCategory = testData.categoryA;
+        testCategoryTransaction = testData.transactionA;
+        futureTransaction = testData.transactionB;
+        detailSparseTransaction = testData.transactionC;
+        testData.labelA.setColor("#3B82F6");
+
+        LocalDate today = LocalDate.now();
+        String transactionPurpose = testCategoryTransaction.getOriginalPayee() + " purpose";
+        testCategoryTransaction.setPayeeDisplay(testCategoryTransaction.getOriginalPayee());
+        testCategoryTransaction.setPurpose("EREF+e2e-123 MREF+mandate-123 CRED+creditor-123 SVWZ+"
+                + transactionPurpose);
+        testCategoryTransaction.setAmount(new BigDecimal("123.45"));
+        testCategoryTransaction.setBookingDate(today);
+        testCategoryTransaction.setValueDate(today.plusDays(1));
+        testCategoryTransaction.setBalanceAfter(new BigDecimal("678.90"));
+        testCategoryTransaction.setTransactionType("SEPA transfer");
+        testCategoryTransaction.setNote("Test transaction note");
+        testCategoryTransaction.setEndToEndId("E2E-123");
+        testCategoryTransaction.setMandateId("MANDATE-123");
+        testCategoryTransaction.setCreditorId("CREDITOR-123");
+        testCategoryTransaction.setCustomerReference("CUSTOMER-123");
+        testCategoryTransaction.setPrimanota("PRIMANOTA-123");
+        testCategoryTransaction.setGvCode("166");
+        testCategoryTransaction.setBooked(false);
+
+        futureTransaction.setAmount(new BigDecimal("45.67"));
+        futureTransaction.setBookingDate(today.plusDays(1));
+        futureTransaction.setBalanceAfter(new BigDecimal("724.57"));
+
+        detailSparseTransaction.setAccountId(null);
+        detailSparseTransaction.setCategoryId(null);
+        detailSparseTransaction.setLabelIds(new HashSet<>());
+        detailSparseTransaction.setBookingDate(today.minusDays(1));
+        detailSparseTransaction.setAmount(BigDecimal.valueOf(2));
+
+        new TestDataStorage(testData).store(persistenceService().root());
+        applicationContext.getBean(NewTransactionState.class).markNew(List.of(testCategoryTransaction.getId()));
+        view = view.refresh();
+    }
+
+    private String expectedAccountName() {
+        return testData.accountA.getAccountName() + " (DE89****3000)";
     }
 
     @Test
@@ -161,7 +171,7 @@ class TransactionsViewTest extends AbstractUITest {
     @Test
     void transactionTableShowsDisplayPurposeWhileDetailsShowRawPurpose() throws TimeoutException {
         assertTrue(view.table().items().contains(testCategoryTransaction));
-        assertEquals("Test transaction purpose",
+        assertEquals(testCategoryTransaction.displayPurpose(),
                 view.table().cellText(testCategoryTransaction, I18n.get("col.purpose")));
 
         showTransactionDetail(testCategoryTransaction);
@@ -349,7 +359,7 @@ class TransactionsViewTest extends AbstractUITest {
         view.table().doubleClickCell(testCategoryTransaction, I18n.get("col.payee"));
 
         assertTrue(view.details().isVisible());
-        assertEquals("Display popup test", view.details().payee());
+        assertEquals(testCategoryTransaction.getPayeeDisplay(), view.details().payee());
     }
 
     @Test
@@ -395,7 +405,7 @@ class TransactionsViewTest extends AbstractUITest {
 
     @Test
     void transactionTableShowsAccountNameColumn() {
-        assertEquals("Detail test bank (DE89****3000)",
+        assertEquals(expectedAccountName(),
                 view.table().cellText(testCategoryTransaction, I18n.get("col.account")));
         assertEquals("", view.table().cellText(detailSparseTransaction, I18n.get("col.account")));
     }
@@ -888,7 +898,8 @@ class TransactionsViewTest extends AbstractUITest {
         GridPane purposeCondition = conditions.stream()
                 .filter(row -> comboBoxAt(row, 0).getValue().equals(I18n.get("ruleEditor.field.purpose")))
                 .findFirst().orElseThrow();
-        assertEquals("Test transaction purpose", ((TextField) purposeCondition.getChildren().get(2)).getText());
+        assertEquals(testCategoryTransaction.displayPurpose(),
+                ((TextField) purposeCondition.getChildren().get(2)).getText());
 
         interact(() -> {
             comboBoxAt(purposeCondition, 1).setValue(I18n.get("ruleEditor.operator.is"));
@@ -908,16 +919,17 @@ class TransactionsViewTest extends AbstractUITest {
         interact(() -> matchMode.setValue(I18n.get("ruleEditor.matchMode.any")));
 
         interact(lookup("#createRuleSave").<Button>query()::fire);
+        String expectedRuleName = "Rule for " + testCategoryTransaction.getPayeeDisplay();
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> applicationContext.getBean(RuleService.class)
-                .getAllRules().stream().anyMatch(rule -> rule.getName().equals("Rule for Display popup test")));
+                .getAllRules().stream().anyMatch(rule -> rule.getName().equals(expectedRuleName)));
 
         Rule created = applicationContext.getBean(RuleService.class).getAllRules().stream()
-                .filter(rule -> rule.getName().equals("Rule for Display popup test"))
+                .filter(rule -> rule.getName().equals(expectedRuleName))
                 .findFirst().orElseThrow();
         assertEquals(RuleMatchMode.ANY, created.getMatchMode());
         assertEquals(List.of(MatchField.PAYEE_NAME, MatchField.PURPOSE),
                 created.getConditions().stream().map(RuleCondition::getMatchField).toList());
-        assertEquals(List.of("Display popup test", "Edited transaction purpose"),
+        assertEquals(List.of(testCategoryTransaction.getPayeeDisplay(), "Edited transaction purpose"),
                 created.getConditions().stream().map(RuleCondition::getValue).toList());
         assertEquals(List.of(Operator.CONTAINS, Operator.EQUALS),
                 created.getConditions().stream().map(RuleCondition::getOperator).toList());
@@ -1107,10 +1119,10 @@ class TransactionsViewTest extends AbstractUITest {
         view.details().setAdditionalInformationExpanded(true);
         DateTimeFormatter dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
                 .withLocale(I18n.getCurrentLocale());
-        assertEquals("Detail test bank (DE89****3000)", view.details().account());
+        assertEquals(expectedAccountName(), view.details().account());
         assertEquals(LocalDate.now().format(dateFormatter), view.details().bookingDate());
         assertEquals(LocalDate.now().plusDays(1).format(dateFormatter), view.details().valueDate());
-        assertEquals("Cell popup test", view.details().originalPayee());
+        assertEquals(testCategoryTransaction.getOriginalPayee(), view.details().originalPayee());
         assertEquals(testCategoryTransaction.getPurpose(), view.details().purpose());
         assertEquals(String.format(I18n.getCurrentLocale(), "%,.2f EUR", new BigDecimal("123.45")),
                 view.details().amount());
@@ -1132,7 +1144,7 @@ class TransactionsViewTest extends AbstractUITest {
         assertEquals("CUSTOMER-123", view.details().customerReference());
         assertEquals("PRIMANOTA-123", view.details().primanota());
         assertEquals("166", view.details().gvCode());
-        assertEquals("Display popup test", view.details().payee());
+        assertEquals(testCategoryTransaction.getPayeeDisplay(), view.details().payee());
     }
 
     @Test

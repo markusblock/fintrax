@@ -35,14 +35,17 @@ import org.fintrax.model.Category;
 import org.fintrax.model.EntityType;
 import org.fintrax.model.Label;
 import org.fintrax.model.Transaction;
-import org.fintrax.service.AccountService;
 import org.fintrax.service.LabelService;
 import org.fintrax.service.SettingsService;
+import org.fintrax.testkit.TestData;
+import org.fintrax.testkit.TestDataStorage;
 import org.fintrax.ui.control.LabelChipFactory;
 import org.fintrax.uitest.pom.CategoryTreePOM;
 import org.fintrax.uitest.pom.ClassificationsViewPOM;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 import org.testfx.util.WaitForAsyncUtils;
 
 import java.math.BigDecimal;
@@ -50,6 +53,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -63,6 +67,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ClassificationsViewTest extends AbstractUITest {
 
     private ClassificationsViewPOM view;
+    private TestData testData;
     private final List<Long> categoryIds = new ArrayList<>();
     private final List<Long> labelIds = new ArrayList<>();
     private final List<Long> transactionIds = new ArrayList<>();
@@ -92,15 +97,31 @@ class ClassificationsViewTest extends AbstractUITest {
         useAllTimeDatePreset(initialRoot());
     }
 
+    @BeforeEach
+    void setUpTestData(TestInfo testInfo) {
+        testData = TestData.simple(testInfo.getTestClass().orElseThrow().getName(),
+                testInfo.getTestMethod().orElseThrow().getName());
+        new TestDataStorage(testData).store(persistenceService().root());
+        categoryIds.addAll(List.of(testData.categoryA.getId(), testData.categoryB.getId(), testData.categoryC.getId()));
+        labelIds.addAll(List.of(testData.labelA.getId(), testData.labelB.getId(), testData.labelC.getId()));
+        transactionIds.addAll(List.of(testData.transactionA.getId(), testData.transactionB.getId(),
+                testData.transactionC.getId()));
+        view = view.refresh();
+    }
+
     @Test
     void selectingCategoryShowsTransactionsFromItsSubtree() {
-        Category category = createCategory("Transactions " + System.nanoTime(), null);
-        Category childCategory = createCategory("Child " + System.nanoTime(), category.getId());
-        Category otherCategory = createCategory("Other " + System.nanoTime(), null);
-
-        createTransaction(category.getId(), "Parent transaction", "20", LocalDate.of(2025, 2, 1));
-        createTransaction(childCategory.getId(), "Child transaction", "7", LocalDate.of(2025, 2, 2));
-        createTransaction(otherCategory.getId(), "Unrelated", "100", LocalDate.of(2025, 3, 1));
+        Category category = testData.categoryA;
+        Category childCategory = testData.categoryB;
+        Category otherCategory = testData.categoryC;
+        childCategory.setParentId(category.getId());
+        testData.transactionA.setOriginalPayee("Parent transaction");
+        testData.transactionB.setOriginalPayee("Child transaction");
+        testData.transactionC.setOriginalPayee("Unrelated");
+        testData.transactionA.setAmount(new BigDecimal("20"));
+        testData.transactionB.setAmount(new BigDecimal("7"));
+        testData.transactionC.setAmount(new BigDecimal("100"));
+        reloadClassificationsView();
 
         ClassificationsViewPOM refreshed = view.refresh();
         refreshed.categoryTree().selectCategory(category.getName());
@@ -114,45 +135,10 @@ class ClassificationsViewTest extends AbstractUITest {
         assertTrue(refreshed.table().items().isEmpty());
     }
 
-    private Category createCategory(String name, Long parentId) {
-        return createCategory(name, parentId, null);
-    }
-
     private Category createCategory(String name, Long parentId, String description) {
         Category category = categoryService().createCategory(name, parentId, description);
         categoryIds.add(category.getId());
         return category;
-    }
-
-    private Label createLabel(String name, String color, String comment) {
-        Label label = labelService().createLabel(name, color, comment);
-        labelIds.add(label.getId());
-        return label;
-    }
-
-    private Transaction createTransaction(Long categoryId, String payee, String amount, LocalDate bookingDate) {
-        Transaction transaction = transactionService().
-                createTransaction(Transaction.builder()
-                        .categoryId(categoryId)
-                        .originalPayee(payee)
-                        .amount(new BigDecimal(amount))
-                        .bookingDate(bookingDate)
-                        .build());
-        transactionIds.add(transaction.getId());
-        return transaction;
-    }
-
-    private Transaction createTransaction(Long categoryId, String payee, String amount,
-                                          LocalDate bookingDate, LocalDate valueDate) {
-        Transaction transaction = transactionService().createTransaction(Transaction.builder()
-                .categoryId(categoryId)
-                .originalPayee(payee)
-                .amount(new BigDecimal(amount))
-                .bookingDate(bookingDate)
-                .valueDate(valueDate)
-                .build());
-        transactionIds.add(transaction.getId());
-        return transaction;
     }
 
     @Test
@@ -174,13 +160,9 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void classificationTransactionTableShowsDisplayPurpose() throws Exception {
-        Category category = createCategory("Display purpose " + System.nanoTime(), null, null);
-        Transaction transaction = transactionService()
-                .createTransaction(Transaction.builder().categoryId(category.getId())
-                        .originalPayee("Display purpose payee")
-                        .purpose("EREF+classification-reference SVWZ+Invoice 77\nRepair parts")
-                        .amount(BigDecimal.ONE).bookingDate(LocalDate.now()).build());
-        transactionIds.add(transaction.getId());
+        Category category = testData.categoryA;
+        Transaction transaction = testData.transactionA;
+        transaction.setPurpose("EREF+classification-reference SVWZ+Invoice 77\nRepair parts");
         reloadClassificationsView();
 
         view.categoryTree().selectCategory(category.getName());
@@ -191,15 +173,23 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void classificationTreeNaturallySortsCategoriesLabelsAndSubcategories() throws Exception {
-        String suffix = Long.toString(System.nanoTime());
-        Category category2 = createCategory("Natural root 2 " + suffix, null, null);
-        Category category10 = createCategory("Natural root 10 " + suffix, null, null);
-        Category child10 = createCategory("Natural child 10 " + suffix, category2.getId(), null);
+        String suffix = testData.prefix;
+        Category category2 = testData.categoryA;
+        Category category10 = testData.categoryB;
+        Category child10 = testData.categoryC;
+        category2.setName("Natural root 2 " + suffix);
+        category10.setName("Natural root 10 " + suffix);
+        child10.setName("Natural child 10 " + suffix);
+        child10.setParentId(category2.getId());
         Category child2 = createCategory("Natural child 2 " + suffix, category2.getId(), null);
         Category nested10 = createCategory("Natural nested 10 " + suffix, child2.getId(), null);
         Category nested2 = createCategory("Natural nested 2 " + suffix, child2.getId(), null);
-        Label label10 = createLabel("Natural label 10 " + suffix, "#1976d2", null);
-        Label label2 = createLabel("Natural label 2 " + suffix, "#cc4400", null);
+        Label label10 = testData.labelA;
+        Label label2 = testData.labelB;
+        label10.setName("Natural label 10 " + suffix);
+        label10.setColor("#1976d2");
+        label2.setName("Natural label 2 " + suffix);
+        label2.setColor("#cc4400");
 
         reloadClassificationsView();
         CategoryTreePOM tree = view.categoryTree();
@@ -219,12 +209,19 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void classificationSearchFindsCategoriesLabelsAndShowsMatchingSubcategoryParents() throws Exception {
-        String suffix = Long.toString(System.nanoTime());
-        Category parent = createCategory("Search parent " + suffix, null, null);
-        Category matchingChild = createCategory("Target child " + suffix, parent.getId(), null);
-        createCategory("Unmatched child " + suffix, parent.getId(), null);
-        Label matchingLabel = createLabel("Target label " + suffix, "#1976d2", null);
-        Label unmatchedLabel = createLabel("Unmatched label " + suffix, "#cc4400", null);
+        String suffix = testData.prefix;
+        Category parent = testData.categoryA;
+        Category matchingChild = testData.categoryB;
+        Category unmatchedChild = testData.categoryC;
+        parent.setName("Search parent " + suffix);
+        matchingChild.setName("Target child " + suffix);
+        matchingChild.setParentId(parent.getId());
+        unmatchedChild.setName("Unmatched child " + suffix);
+        unmatchedChild.setParentId(parent.getId());
+        Label matchingLabel = testData.labelA;
+        Label unmatchedLabel = testData.labelB;
+        matchingLabel.setName("Target label " + suffix);
+        unmatchedLabel.setName("Unmatched label " + suffix);
 
         reloadClassificationsView();
         CategoryTreePOM tree = view.categoryTree();
@@ -251,10 +248,17 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void categoryEditorMovesCategoryToSelectedParentAndOffersTopLevel() throws Exception {
-        Category oldParent = createCategory("Old parent " + System.nanoTime(), null, null);
-        Category newParent = createCategory("New parent " + System.nanoTime(), null, null);
-        Category category = createCategory("Movable " + System.nanoTime(), oldParent.getId(), null);
-        Category child = createCategory("Child " + System.nanoTime(), category.getId(), null);
+        Category oldParent = testData.categoryA;
+        Category newParent = testData.categoryB;
+        Category category = testData.categoryC;
+        oldParent.setName("Old parent " + testData.prefix);
+        newParent.setName("New parent " + testData.prefix);
+        category.setName("Movable " + testData.prefix);
+        category.setParentId(oldParent.getId());
+        testData.transactionA.setCategoryId(null);
+        testData.transactionB.setCategoryId(null);
+        testData.transactionC.setCategoryId(null);
+        Category child = createCategory("Child " + testData.prefix, category.getId(), null);
         try {
             reloadClassificationsView();
             TreeView<String> tree = lookup("#classificationTree").query();
@@ -287,8 +291,11 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void categoryEditorCanMoveCategoryToTopLevel() throws Exception {
-        Category parent = createCategory("Parent " + System.nanoTime(), null, null);
-        Category category = createCategory("Movable " + System.nanoTime(), parent.getId(), null);
+        Category parent = testData.categoryA;
+        Category category = testData.categoryB;
+        parent.setName("Parent " + testData.prefix);
+        category.setName("Movable " + testData.prefix);
+        category.setParentId(parent.getId());
         try {
             reloadClassificationsView();
             TreeView<String> tree = lookup("#classificationTree").query();
@@ -314,33 +321,19 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void classificationTableShowsAccountNameColumn() throws Exception {
-        BankAccount account = applicationContext.getBean(AccountService.class)
-                .createAccount("DE89370400440532013000", null, "Detail test bank", "Test holder", null, null);
-        Category category = createCategory("Account column " + System.nanoTime(), null, null);
-        Transaction transaction = transactionService().createTransaction(
-                Transaction.builder()
-                        .categoryId(category.getId())
-                        .accountId(account.getId())
-                        .originalPayee("Account column transaction")
-                        .amount(new BigDecimal("10"))
-                        .bookingDate(LocalDate.of(2025, 2, 1))
-                        .build());
-        transactionIds.add(transaction.getId());
-
-        reloadClassificationsView();
+        BankAccount account = testData.accountA;
+        Category category = testData.categoryA;
+        Transaction transaction = testData.transactionA;
         view.categoryTree().selectCategory(category.getName());
 
-        assertEquals("Detail test bank (DE89****3000)",
+        assertEquals(account.getAccountName() + " (DE89****3000)",
                 view.table().cellText(transaction, I18n.get("col.account")));
     }
 
     @Test
     void doubleClickingClassificationTransactionOpensDetailsBelowTable() throws Exception {
-        Category category = createCategory("Transaction details " + System.nanoTime(), null, null);
-        Transaction transaction = createTransaction(category.getId(), "Details payee", "12",
-                LocalDate.of(2025, 2, 1));
-
-        reloadClassificationsView();
+        Category category = testData.categoryA;
+        Transaction transaction = testData.transactionA;
         view.categoryTree().selectCategory(category.getName());
         assertTrue(view.details().isHidden());
 
@@ -355,16 +348,18 @@ class ClassificationsViewTest extends AbstractUITest {
         String sortSettingKey = "classification.transaction.columns.sort";
         SettingsService settingsService = applicationContext.getBean(SettingsService.class);
         String previousSortOrder = settingsService.getSettingValue(sortSettingKey);
-        Category firstCategory = createCategory(
-                "First sort category " + System.nanoTime(), null, null);
-        Category secondCategory = createCategory(
-                "Second sort category " + System.nanoTime(), null, null);
-        Transaction olderTransaction = createTransaction(secondCategory.getId(), "Older transaction", "10",
-                LocalDate.of(2025, 2, 1));
-        Transaction newerTransaction = createTransaction(secondCategory.getId(), "Newer transaction", "20",
-                LocalDate.of(2025, 2, 2));
-        createTransaction(firstCategory.getId(), "First category transaction", "30",
-                LocalDate.of(2025, 2, 3));
+        Category firstCategory = testData.categoryA;
+        Category secondCategory = testData.categoryB;
+        Transaction firstCategoryTransaction = testData.transactionC;
+        Transaction olderTransaction = testData.transactionA;
+        Transaction newerTransaction = testData.transactionB;
+        olderTransaction.setCategoryId(secondCategory.getId());
+        newerTransaction.setCategoryId(secondCategory.getId());
+        firstCategoryTransaction.setCategoryId(firstCategory.getId());
+        olderTransaction.setBookingDate(LocalDate.of(2025, 2, 1));
+        newerTransaction.setBookingDate(LocalDate.of(2025, 2, 2));
+        firstCategoryTransaction.setBookingDate(LocalDate.of(2025, 2, 3));
+        reloadClassificationsView();
 
         try {
             reloadClassificationsView();
@@ -391,13 +386,10 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void classificationTransactionDateColumnsUseCurrentLocaleShortDateFormat() throws Exception {
-        Category category = createCategory("Localized date " + System.nanoTime(), null, null);
-        LocalDate bookingDate = LocalDate.of(2025, 2, 1);
-        LocalDate valueDate = bookingDate.plusDays(3);
-        Transaction transaction = createTransaction(category.getId(), "Localized date transaction", "20",
-                bookingDate, valueDate);
-
-        reloadClassificationsView();
+        Category category = testData.categoryA;
+        Transaction transaction = testData.transactionA;
+        LocalDate bookingDate = transaction.getBookingDate();
+        LocalDate valueDate = transaction.getValueDate();
         view.categoryTree().selectCategory(category.getName());
         DateTimeFormatter dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
                 .withLocale(I18n.getCurrentLocale());
@@ -410,17 +402,16 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void transactionFiltersNarrowCategorySubtreeWithoutEscapingIt() throws Exception {
-        Category category = createCategory("Filter parent " + System.nanoTime(), null, null);
-        Category childCategory = createCategory(
-                "Filter child " + System.nanoTime(), category.getId(), null);
-        Category otherCategory = createCategory("Filter other " + System.nanoTime(), null, null);
-        Transaction parentMatch = createTransaction(category.getId(), "Family vacation", "20",
-                LocalDate.of(2025, 2, 1));
-        Transaction childMatch = createTransaction(childCategory.getId(), "Family ticket", "7",
-                LocalDate.of(2025, 2, 2));
-        createTransaction(childCategory.getId(), "Child groceries", "30", LocalDate.of(2025, 2, 3));
-        Transaction otherMatch = createTransaction(otherCategory.getId(), "Family elsewhere", "40",
-                LocalDate.of(2025, 2, 4));
+        Category category = testData.categoryA;
+        Category childCategory = testData.categoryB;
+        Category otherCategory = testData.categoryC;
+        childCategory.setParentId(category.getId());
+        Transaction parentMatch = testData.transactionA;
+        Transaction childMatch = testData.transactionB;
+        Transaction otherMatch = testData.transactionC;
+        parentMatch.setOriginalPayee("Family vacation");
+        childMatch.setOriginalPayee("Family ticket");
+        otherMatch.setOriginalPayee("Family elsewhere");
 
         reloadClassificationsView();
         view.filters().expand();
@@ -458,12 +449,14 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void categoryFilterSearchShowsFullHierarchyAndSupportsArrowKeys() throws Exception {
-        String suffix = Long.toString(System.nanoTime());
-        Category parent = createCategory("Keyboard parent " + suffix, null, null);
-        Category child = createCategory("Keyboard child " + suffix, parent.getId(), null);
+        Category parent = testData.categoryA;
+        Category child = testData.categoryB;
+        parent.setName("Keyboard parent " + testData.prefix);
+        child.setName("Keyboard child " + testData.prefix);
+        child.setParentId(parent.getId());
         reloadClassificationsView();
         var picker = view.filters().expand().openCategoryPicker().picker();
-        picker.setSearchText(suffix).waitForOptionCount(2);
+        picker.setSearchText("Keyboard").waitForOptionCount(2);
         List<String> results = picker.optionTexts();
         assertTrue(results.contains(parent.getName()));
         assertTrue(results.contains(parent.getName() + " → " + child.getName()));
@@ -478,11 +471,17 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void transactionHeadlineShowsCountAndSumOfFilteredAmounts() throws Exception {
-        Category category = createCategory("Amount total " + System.nanoTime(), null, null);
-        Category otherCategory = createCategory("Other total " + System.nanoTime(), null, null);
-        createTransaction(category.getId(), "Income", "25", LocalDate.of(2025, 2, 1));
-        createTransaction(category.getId(), "Expense", "-8", LocalDate.of(2025, 2, 2));
-        createTransaction(otherCategory.getId(), "Unrelated", "100", LocalDate.of(2025, 2, 3));
+        Category category = testData.categoryA;
+        testData.categoryB.setName("Other total " + testData.prefix);
+        testData.transactionA.setOriginalPayee("Income");
+        testData.transactionB.setOriginalPayee("Expense");
+        testData.transactionC.setOriginalPayee("Unrelated");
+        testData.transactionA.setCategoryId(category.getId());
+        testData.transactionB.setCategoryId(category.getId());
+        testData.transactionC.setCategoryId(testData.categoryB.getId());
+        testData.transactionA.setAmount(new BigDecimal("25"));
+        testData.transactionB.setAmount(new BigDecimal("-8"));
+        testData.transactionC.setAmount(new BigDecimal("100"));
 
         reloadClassificationsView();
         view.categoryTree().selectCategory(category.getName());
@@ -500,11 +499,9 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void classificationAmountColumnShowsBareRightAlignedNumber() throws Exception {
-        Category category = createCategory("Amount column " + System.nanoTime(), null, null);
-        Transaction transaction = createTransaction(category.getId(), "Amount column transaction", "17",
-                LocalDate.of(2025, 2, 1));
-
-        reloadClassificationsView();
+        Category category = testData.categoryA;
+        Transaction transaction = testData.transactionA;
+        transaction.setAmount(new BigDecimal("17"));
         view.categoryTree().selectCategory(category.getName());
 
         assertEquals(String.format("%,.2f", transaction.getAmount()),
@@ -514,13 +511,15 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void transactionFiltersNarrowSelectedLabelTransactions() throws Exception {
-        Label label = createLabel("Filtered label " + System.nanoTime(), "#1976d2", null);
-        Label otherLabel = createLabel("Other filtered label " + System.nanoTime(), "#cc4400", null);
-        Category category = createCategory("Label filter " + System.nanoTime(), null, null);
-        Transaction matching = createTransaction(category.getId(), "Travel receipt", "20",
-                LocalDate.of(2025, 2, 1));
-        Transaction sameSearchOtherLabel = createTransaction(category.getId(), "Travel reimbursement", "30",
-                LocalDate.of(2025, 2, 2));
+        Label label = testData.labelA;
+        Label otherLabel = testData.labelB;
+        Category category = testData.categoryA;
+        Transaction matching = testData.transactionA;
+        Transaction sameSearchOtherLabel = testData.transactionB;
+        matching.setCategoryId(category.getId());
+        sameSearchOtherLabel.setCategoryId(category.getId());
+        matching.setOriginalPayee("Travel receipt");
+        sameSearchOtherLabel.setOriginalPayee("Travel reimbursement");
         transactionService().updateLabels(matching.getId(), Set.of(label.getId()));
         transactionService().updateLabels(
                 sameSearchOtherLabel.getId(), Set.of(otherLabel.getId()));
@@ -534,15 +533,9 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void invalidDateKeepsCurrentResultsButClearsWhenTreeScopeChanges() throws Exception {
-        Category selectedCategory = createCategory("Invalid date selected " + System.nanoTime(),
-                null, null);
-        Category otherCategory = createCategory("Invalid date other " + System.nanoTime(), null,
-                null);
-        Transaction selectedTransaction = createTransaction(selectedCategory.getId(), "Selected scope", "20",
-                LocalDate.of(2025, 2, 1));
-        createTransaction(otherCategory.getId(), "Other scope", "30", LocalDate.of(2025, 2, 2));
-
-        reloadClassificationsView();
+        Category selectedCategory = testData.categoryA;
+        Category otherCategory = testData.categoryB;
+        Transaction selectedTransaction = testData.transactionA;
         view.categoryTree().selectCategory(selectedCategory.getName());
         view.filters().setFromDateText("not a date");
 
@@ -556,11 +549,9 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void categoryTransactionsSupportSameMultiSelectContextActionsAsTransactionsView() throws Exception {
-        Category category = createCategory("Bulk " + System.nanoTime(), null, null);
-        createTransaction(category.getId(), "First bulk transaction", "20", LocalDate.of(2025, 2, 1));
-        createTransaction(category.getId(), "Second bulk transaction", "30", LocalDate.of(2025, 2, 2));
-        createLabel("Bulk label " + System.nanoTime(), null, null);
-
+        Category category = testData.categoryA;
+        testData.transactionA.setCategoryId(category.getId());
+        testData.transactionB.setCategoryId(category.getId());
         reloadClassificationsView();
         view.categoryTree().selectCategory(category.getName());
         var table = view.table();
@@ -661,11 +652,13 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void clickingTransactionCategoryPickerPreselectsCurrentCategory() throws Exception {
-        String suffix = Long.toString(System.nanoTime());
-        Category parent = createCategory("Picker parent " + suffix, null, null);
-        Category category = createCategory("Picker child " + suffix, parent.getId(), null);
-        Transaction transaction = createTransaction(category.getId(), "Category picker transaction", "20",
-                LocalDate.of(2025, 2, 1));
+        Category parent = testData.categoryA;
+        Category category = testData.categoryB;
+        Transaction transaction = testData.transactionA;
+        parent.setName("Picker parent " + testData.prefix);
+        category.setName("Picker child " + testData.prefix);
+        category.setParentId(parent.getId());
+        transaction.setCategoryId(category.getId());
         reloadClassificationsView();
 
         view.categoryTree().selectCategory(parent.getName());
@@ -680,11 +673,10 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void clickingTransactionLabelsPickerShowsCurrentLabelsSelected() throws Exception {
-        Label label = createLabel("Picker label " + System.nanoTime(), "#1976d2", null);
-        Category category = createCategory("Picker category " + System.nanoTime(), null, null);
-        Transaction transaction = createTransaction(category.getId(), "Label picker transaction", "20",
-                LocalDate.of(2025, 2, 1));
-        transactionService().updateLabels(transaction.getId(), Set.of(label.getId()));
+        Label label = testData.labelA;
+        Category category = testData.categoryA;
+        Transaction transaction = testData.transactionA;
+        transaction.setCategoryId(category.getId());
         reloadClassificationsView();
 
         view.categoryTree().selectCategory(category.getName());
@@ -698,14 +690,15 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void selectingLabelShowsOnlyItsTransactionsAndBothRootsShowNone() throws Exception {
-        Label label = createLabel("Travel " + System.nanoTime(), "#1976d2", null);
-        Category category = createCategory("Label category " + System.nanoTime(), null, null);
-        Transaction matching = createTransaction(category.getId(), "Labeled transaction", "20",
-                LocalDate.of(2025, 2, 1));
-        createTransaction(category.getId(), "Unlabeled transaction", "30", LocalDate.of(2025, 2, 2));
-        transactionService().updateLabels(matching.getId(), Set.of(label.getId()));
-
+        Label label = testData.labelA;
+        label.setColor("#1976d2");
+        Category category = testData.categoryA;
+        Transaction matching = testData.transactionA;
+        matching.setCategoryId(category.getId());
+        testData.transactionB.setLabelIds(new HashSet<>());
+        testData.transactionC.setLabelIds(new HashSet<>());
         reloadClassificationsView();
+
         var tree = view.categoryTree();
         var table = view.table();
         assertEquals(List.of(I18n.get("classifications.categoriesRoot"), I18n.get("classifications.labelsRoot")),
@@ -725,8 +718,9 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void doubleClickingLabelOpensEditorAndSavesItsFields() throws Exception {
-        Label label = createLabel("Editable label " + System.nanoTime(), "#1976d2", "Before");
-        reloadClassificationsView();
+        Label label = testData.labelA;
+        label.setComment("Before");
+        label.setColor("#1976d2");
         CategoryTreePOM tree = view.categoryTree();
         tree.doubleClickLabel(label.getName());
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
@@ -776,10 +770,13 @@ class ClassificationsViewTest extends AbstractUITest {
 
     @Test
     void labelChipStripShowsEllipsisWhenColumnIsTooNarrow() {
-        List<Label> labels = List.of(
-                createLabel("Long travel label one", "#1976d2", null),
-                createLabel("Long travel label two", "#cc4400", null),
-                createLabel("Long travel label three", "#669900", null));
+        List<Label> labels = List.of(testData.labelA, testData.labelB, testData.labelC);
+        testData.labelA.setName("Long travel label one");
+        testData.labelA.setColor("#1976d2");
+        testData.labelB.setName("Long travel label two");
+        testData.labelB.setColor("#cc4400");
+        testData.labelC.setName("Long travel label three");
+        testData.labelC.setColor("#669900");
         HBox chips = LabelChipFactory.createAll(labels);
 
         interact(() -> {

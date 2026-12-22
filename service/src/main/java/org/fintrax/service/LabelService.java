@@ -36,7 +36,7 @@ public class LabelService {
         }
 
         Label label = Label.builder()
-                .id(nextId++)
+                .id(allocateNextId())
                 .name(name)
                 .color(color)
                 .comment(comment)
@@ -51,6 +51,15 @@ public class LabelService {
 
         log.info("Created label {} with name {}", label.getId(), name);
         return label;
+    }
+
+    private long allocateNextId() {
+        long maxStoredId = persistence.root().getLabels().stream()
+                .mapToLong(Label::getId)
+                .max()
+                .orElse(0);
+        nextId = Math.max(nextId, maxStoredId + 1);
+        return nextId++;
     }
 
     public Optional<Label> getLabel(Long id) {

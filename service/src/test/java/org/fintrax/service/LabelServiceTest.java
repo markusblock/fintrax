@@ -34,6 +34,15 @@ class LabelServiceTest {
     }
 
     @Test
+    void createLabelAllocatesIdAboveDataAddedAfterServiceInitialization() {
+        persistence.root().getLabels().add(Label.builder().id(10L).name("Existing").build());
+
+        Label created = labelService.createLabel("New", null, null);
+
+        assertEquals(11L, created.getId());
+    }
+
+    @Test
     void testDuplicateNameRejected() {
         labelService.createLabel("Important", "#FF0000", null);
 
