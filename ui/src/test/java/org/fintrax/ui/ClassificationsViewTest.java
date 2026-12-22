@@ -1,25 +1,11 @@
 package org.fintrax.ui;
 
-import javafx.event.Event;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
-import javafx.scene.Parent;
 import javafx.scene.Scene;
-import javafx.scene.control.Button;
-import javafx.scene.control.ListCell;
-import javafx.scene.control.ListView;
 import javafx.scene.control.SelectionMode;
-import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableRow;
-import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
 import javafx.scene.control.TreeItem;
 import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
-import javafx.scene.input.MouseButton;
-import javafx.scene.input.MouseEvent;
-import javafx.scene.input.PickResult;
 import javafx.scene.layout.HBox;
 import javafx.stage.Stage;
 import org.fintrax.config.I18n;
@@ -690,77 +676,8 @@ class ClassificationsViewTest extends AbstractUITest {
                         && chip.getFont().getSize() > chipFontSize));
     }
 
-    private void selectCategoryFilter(Button categoryFilter, String name) throws Exception {
-        interact(categoryFilter::fire);
-        waitForCategoryPicker();
-        TextField search = lookup("#pickerSearch").query();
-        ListView<?> options = lookup("#pickerList").query();
-        interact(() -> search.setText(name));
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> options.getItems().size() == 1);
-        interact(() -> Event.fireEvent(search, keyEvent(KeyCode.ENTER)));
-    }
-
-    private void waitForCategoryPicker() throws Exception {
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> lookup("#searchableDropdownPicker").tryQuery().isPresent());
-    }
-
-    private void waitForCategoryPickerToClose() throws Exception {
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> lookup("#pickerSearch").tryQuery().isEmpty());
-    }
-
-    private List<String> pickerOptionTexts(ListView<?> options) {
-        return options.lookupAll(".list-cell").stream()
-                .filter(ListCell.class::isInstance)
-                .map(ListCell.class::cast)
-                .filter(cell -> !cell.isEmpty())
-                .map(cell -> (HBox) cell.getGraphic())
-                .map(row -> (javafx.scene.control.Label) row.getChildren().get(1))
-                .map(javafx.scene.control.Label::getText)
-                .toList();
-    }
-
-    private KeyEvent keyEvent(KeyCode keyCode) {
-        return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", keyCode,
-                false, false, false, false);
-    }
-
     private void reloadClassificationsView() {
         view = view.refresh();
-    }
-
-    private TableCell<?, ?> cellForTransaction(TableView<Transaction> table, TableColumn<?, ?> column,
-                                               Transaction transaction) {
-        return table.lookupAll(".table-cell").stream()
-                .filter(TableCell.class::isInstance)
-                .map(node -> (TableCell<?, ?>) node)
-                .filter(cell -> !cell.isEmpty() && cell.getTableColumn() == column
-                        && cell.getTableRow() != null && cell.getTableRow().getItem() instanceof Transaction row
-                        && transaction.getId().equals(row.getId()))
-                .findFirst()
-                .orElseThrow();
-    }
-
-    private Node cellForRow(TableView<Transaction> table, int rowIndex) {
-        return table.lookupAll(".table-cell").stream()
-                .filter(node -> node instanceof TableCell<?, ?>)
-                .map(node -> (TableCell<?, ?>) node)
-                .filter(cell -> !cell.isEmpty() && cell.getIndex() == rowIndex)
-                .findFirst()
-                .orElseThrow();
-    }
-
-    private TableRow<Transaction> rowFor(TableView<Transaction> table, int rowIndex) {
-        return table.lookupAll(".table-row-cell").stream()
-                .filter(node -> node instanceof TableRow<?> row && row.getIndex() == rowIndex)
-                .map(node -> (TableRow<Transaction>) node)
-                .findFirst()
-                .orElseThrow();
-    }
-
-    private void acceptBulkEditDialog() {
-        interact(lookup("#pickerSave").<Button>query()::fire);
     }
 
     private LabelService labelService() {
