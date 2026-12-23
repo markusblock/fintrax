@@ -103,6 +103,7 @@ public class TransactionDetailsPanelController {
     private SplitPane splitPane;
     private Set<TableColumn<?, ?>> interactiveColumns = Set.of();
     private boolean detailVisible;
+    private boolean detailResizeScheduled;
 
     public TransactionDetailsPanelController(AccountService accountService,
                                              CategoryService categoryService,
@@ -126,15 +127,16 @@ public class TransactionDetailsPanelController {
         });
         transactionTable.addEventFilter(MouseEvent.MOUSE_CLICKED, this::openDetailsOnDoubleClick);
         splitPane.heightProperty().addListener((observable, oldHeight, newHeight) -> {
-            if (detailVisible) Platform.runLater(this::sizeDetailPanelToContent);
+            scheduleDetailPanelResize();
         });
         detailScrollPane.viewportBoundsProperty().addListener((observable, oldBounds, newBounds) -> {
-            if (detailVisible && oldBounds.getWidth() != newBounds.getWidth()) {
-                Platform.runLater(this::sizeDetailPanelToContent);
+            if (oldBounds.getWidth() != newBounds.getWidth()
+                    || oldBounds.getHeight() != newBounds.getHeight()) {
+                scheduleDetailPanelResize();
             }
         });
         additionalInformationPane.expandedProperty().addListener((observable, oldExpanded, expanded) -> {
-            if (detailVisible) Platform.runLater(this::sizeDetailPanelToContent);
+            scheduleDetailPanelResize();
         });
         Platform.runLater(detailPanel::applyCss);
     }
@@ -180,10 +182,19 @@ public class TransactionDetailsPanelController {
             if (selected == null) clearDetail();
             else loadDetail(selected);
             splitPane.setDividerPosition(0, TABLE_DIVIDER_WITH_DETAILS);
-            Platform.runLater(this::sizeDetailPanelToContent);
+            scheduleDetailPanelResize();
         } else {
             splitPane.setDividerPosition(0, TABLE_DIVIDER_WITHOUT_DETAILS);
         }
+    }
+
+    private void scheduleDetailPanelResize() {
+        if (!detailVisible || detailResizeScheduled) return;
+        detailResizeScheduled = true;
+        Platform.runLater(() -> {
+            detailResizeScheduled = false;
+            sizeDetailPanelToContent();
+        });
     }
 
     private void sizeDetailPanelToContent() {
