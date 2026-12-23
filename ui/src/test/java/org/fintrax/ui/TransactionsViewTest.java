@@ -786,7 +786,7 @@ class TransactionsViewTest extends AbstractUITest {
         String payee = testCategoryTransaction.getPayeeDisplay() == null
                 ? testCategoryTransaction.getOriginalPayee()
                 : testCategoryTransaction.getPayeeDisplay();
-        String expectedRuleName = "Rule for " + payee;
+        String expectedRuleName = I18n.get("dialog.createRule.defaultNameForPayee", payee);
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> applicationContext.getBean(RuleService.class)
                 .getAllRules().stream().anyMatch(rule -> rule.getName().equals(expectedRuleName)));
 
