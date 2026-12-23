@@ -1000,6 +1000,8 @@ class TransactionsViewTest extends AbstractUITest {
         try {
             WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> view.details().viewportFitsContent());
         } catch (TimeoutException timeout) {
+            System.err.println("Transaction details sizing metrics: "
+                    + view.details().sizingMetrics());
             throw new AssertionError("Details panel height=" + view.details().panelHeight(), timeout);
         }
         assertTrue(view.details().viewportFitsContent());
