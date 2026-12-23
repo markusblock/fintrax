@@ -74,6 +74,14 @@ class FintraxSpringBootstrapTest {
     }
 
     @Test
+    void requiresDemoFlagToActivateInternalDemoProperty() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> FintraxSpringBootstrap.prepareArguments("--fintrax.demo=true"));
+
+        assertTrue(exception.getMessage().contains("Use --demo"));
+    }
+
+    @Test
     void closeIsDeterministic() {
         ConfigurableApplicationContext context = startContext();
         StoreManager storeManager = context.getBean(StoreManager.class);
@@ -109,7 +117,7 @@ class FintraxSpringBootstrapTest {
     @Test
     void startsActiveStoreWhenBackupDestinationIsUnavailable() {
         Path storagePath = tempDir.resolve("unavailable-data");
-        try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(
+        try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(FintraxSpringBootstrap.class,
                 "--spring.main.banner-mode=off",
                 "--fintrax.storage.path=" + storagePath,
                 "--fintrax.backup.path=" + storagePath.resolve("backups"),

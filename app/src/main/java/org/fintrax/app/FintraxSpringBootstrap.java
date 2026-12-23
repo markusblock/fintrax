@@ -31,6 +31,10 @@ public class FintraxSpringBootstrap {
         boolean demoMode = Arrays.stream(arguments)
                 .anyMatch(argument -> "--demo".equals(argument) || "--demo=true".equals(argument));
         if (!demoMode) {
+            if (hasOption(arguments, "fintrax.demo") || isTrue(System.getProperty("fintrax.demo"))
+                    || isTrue(System.getenv("FINTRAX_DEMO"))) {
+                throw new IllegalArgumentException("Use --demo to activate an isolated demo profile");
+            }
             return arguments;
         }
 
@@ -43,8 +47,18 @@ public class FintraxSpringBootstrap {
 
         Path demoRoot = Path.of(System.getProperty("user.home"), ".fintrax-demo");
         List<String> prepared = new ArrayList<>();
-        for (String argument : arguments) {
+        for (int index = 0; index < arguments.length; index++) {
+            String argument = arguments[index];
             if (!"--demo".equals(argument) && !"--demo=true".equals(argument)) {
+                if (argument.equals("--fintrax.demo")) {
+                    if (index + 1 < arguments.length && !arguments[index + 1].startsWith("--")) {
+                        index++;
+                    }
+                    continue;
+                }
+                if (argument.startsWith("--fintrax.demo=")) {
+                    continue;
+                }
                 prepared.add(argument);
             }
         }
@@ -62,6 +76,10 @@ public class FintraxSpringBootstrap {
 
     private static String toEnvironmentKey(String option) {
         return option.replace('.', '_').toUpperCase(java.util.Locale.ROOT);
+    }
+
+    private static boolean isTrue(String value) {
+        return value != null && Boolean.parseBoolean(value);
     }
 
     static ConfigurableApplicationContext start(Class<?> source, String... args) {
