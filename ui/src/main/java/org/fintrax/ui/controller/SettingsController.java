@@ -60,6 +60,10 @@ public class SettingsController {
     @FXML
     private Label backupStatusLabel;
     @FXML
+    private Button chooseStorageDirectoryButton;
+    @FXML
+    private Button chooseBackupDirectoryButton;
+    @FXML
     private TableView<CredentialRow> credentialTable;
     @FXML
     private TableColumn<CredentialRow, String> accountColumn;
@@ -119,6 +123,12 @@ public class SettingsController {
 
         dataDirLabel.setText(settingsService.getStoragePath().toString());
         backupDirLabel.setText(settingsService.getBackupDestination().toString());
+        chooseStorageDirectoryButton.setDisable(settingsService.isDemoMode());
+        chooseBackupDirectoryButton.setDisable(settingsService.isDemoMode());
+        if (settingsService.isDemoMode()) {
+            storageStatusLabel.setText(I18n.get("settings.demo.paths.fixed"));
+            backupStatusLabel.setText(I18n.get("settings.demo.paths.fixed"));
+        }
         settingsService.getBackupWarning().ifPresent(warning ->
                 backupStatusLabel.setText(I18n.get("settings.backup.unavailable", warning)));
 

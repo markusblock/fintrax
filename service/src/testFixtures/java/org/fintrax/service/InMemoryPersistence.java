@@ -78,6 +78,24 @@ public final class InMemoryPersistence implements PersistenceService {
 
     @Override
     public void reset(Set<ResetGroup> groups) {
-        throw new UnsupportedOperationException("Reset is not supported by in-memory persistence");
+        if (groups.contains(ResetGroup.ACCOUNTS_TRANSACTIONS_HISTORY)) {
+            root.getBanks().clear();
+            root.getAccounts().clear();
+            root.getTransactions().clear();
+            root.getSyncLogs().clear();
+            root.getActivityLogs().clear();
+        }
+        if (groups.contains(ResetGroup.CATEGORIES_RULES_LABELS)) {
+            root.getCategories().clear();
+            root.getRules().clear();
+            root.getLabels().clear();
+            root.getTransactions().forEach(transaction -> {
+                transaction.setCategoryId(null);
+                transaction.setLabelIds(new java.util.HashSet<>());
+            });
+        }
+        if (groups.contains(ResetGroup.APPLICATION_SETTINGS)) {
+            root.getSettings().clear();
+        }
     }
 }

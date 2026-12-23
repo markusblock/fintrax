@@ -40,26 +40,37 @@ public class SyncService {
     private final AccountService accountService;
     private final ActivityLogger activityLogger;
     private final BankService bankService;
+    private final DemoProfileService demoProfileService;
     private final AtomicInteger activeSyncs = new AtomicInteger();
     private long nextId = 1;
 
     @Autowired
     public SyncService(PersistenceService persistence, BankingProtocol bankingProtocol,
                        TransactionService transactionService, AccountService accountService,
-                       ActivityLogger activityLogger, BankService bankService) {
+                       ActivityLogger activityLogger, BankService bankService,
+                       DemoProfileService demoProfileService) {
         this.persistence = persistence;
         this.bankingProtocol = bankingProtocol;
         this.transactionService = transactionService;
         this.accountService = accountService;
         this.activityLogger = activityLogger;
         this.bankService = bankService;
+        this.demoProfileService = demoProfileService;
         initializeNextId();
     }
 
     public SyncService(PersistenceService persistence, BankingProtocol bankingProtocol,
                        TransactionService transactionService, AccountService accountService,
+                       ActivityLogger activityLogger, BankService bankService) {
+        this(persistence, bankingProtocol, transactionService, accountService, activityLogger,
+                bankService, null);
+    }
+
+    public SyncService(PersistenceService persistence, BankingProtocol bankingProtocol,
+                       TransactionService transactionService, AccountService accountService,
                        ActivityLogger activityLogger) {
-        this(persistence, bankingProtocol, transactionService, accountService, activityLogger, (BankService) null);
+        this(persistence, bankingProtocol, transactionService, accountService, activityLogger,
+                (BankService) null, null);
     }
 
     private void initializeNextId() {
@@ -100,7 +111,8 @@ public class SyncService {
         if (account.isSyncExcluded()) {
             throw new IllegalStateException("Bank sync is disabled for account: " + accountId);
         }
-        if (pin == null || pin.isBlank()) {
+        boolean demoMode = demoProfileService != null && demoProfileService.isDemoMode();
+        if (!demoMode && (pin == null || pin.isBlank())) {
             throw new IllegalArgumentException("A PIN is required for each bank sync.");
         }
 
@@ -121,10 +133,19 @@ public class SyncService {
         AtomicReference<SyncStage> currentStage = new AtomicReference<>(SyncStage.CONNECTION);
         int downloadedCount = 0;
         boolean authenticationFailed = false;
+        DemoProfileService.FeedBatch demoBatch = null;
         try {
             throwIfCancelled(cancellationRequested);
-            BankingSyncData syncData = fetchBankSyncData(account, pin, currentStage, progress,
-                    cancellationRequested);
+            BankingSyncData syncData;
+            if (demoMode) {
+                demoBatch = demoProfileService.nextBatch(account, syncLog.getStartedAt());
+                currentStage.set(SyncStage.DATA_RETRIEVAL);
+                syncLog.setStage(currentStage.get());
+                reportProgress(progress, accountId, currentStage.get(), 0, 0, 0);
+                syncData = new BankingSyncData(demoBatch.transactions(), null, null);
+            } else {
+                syncData = fetchBankSyncData(account, pin, currentStage, progress, cancellationRequested);
+            }
             currentStage.set(SyncStage.DATA_RETRIEVAL);
             syncLog.setStage(currentStage.get());
             if (syncData == null || syncData.transactions() == null) {
@@ -148,9 +169,12 @@ public class SyncService {
             currentStage.set(SyncStage.DATA_IMPORT);
             syncLog.setStage(currentStage.get());
             importFetchedTransactions(accountId, syncData, importCounts, syncLog, currentStage,
-                    progress, cancellationRequested);
+                    progress, cancellationRequested, demoBatch != null);
             recordSuccessfulSync(accountId, syncLog, downloadedCount, importCounts, progress,
                     fetchedDiagnostics);
+            if (demoBatch != null) {
+                demoProfileService.completeBatch(accountId, demoBatch.nextCursor());
+            }
         } catch (Exception e) {
             if (isCancellationRequested(cancellationRequested)) {
                 SyncDiagnostics fetchedDiagnostics = diagnostics.get();
@@ -225,7 +249,7 @@ public class SyncService {
                                            ImportCounts importCounts, SyncLog syncLog,
                                            AtomicReference<SyncStage> currentStage,
                                            Consumer<SyncProgress> progress,
-                                           BooleanSupplier cancellationRequested) {
+                                           BooleanSupplier cancellationRequested, boolean demoSync) {
         List<Transaction> fetchedTransactions = syncData.transactions();
         int downloadedCount = fetchedTransactions.size();
         currentStage.set(SyncStage.DATA_IMPORT);
@@ -264,11 +288,20 @@ public class SyncService {
 
             if (existing == null) {
                 Transaction created = transactionService.createTransaction(fetched);
+                if (demoSync) {
+                    created.setCreatedAt(fetched.getCreatedAt());
+                    created.setUpdatedAt(fetched.getUpdatedAt());
+                    persistence.save(created);
+                }
                 localTransactions.add(created);
                 matchedTransactions.add(created);
                 importCounts.addNew(created.getId(), fetched.getBookingDate());
             } else {
                 transactionService.updateFromBank(existing, fetched);
+                if (demoSync) {
+                    existing.setUpdatedAt(fetched.getUpdatedAt());
+                    persistence.save(existing);
+                }
                 matchedTransactions.add(existing);
                 importCounts.markKnown(fetched.getBookingDate());
             }

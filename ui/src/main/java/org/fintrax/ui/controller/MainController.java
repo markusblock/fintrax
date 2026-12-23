@@ -3,11 +3,14 @@ package org.fintrax.ui.controller;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import lombok.extern.slf4j.Slf4j;
 import org.fintrax.config.I18n;
+import org.fintrax.service.SettingsService;
 import org.fintrax.ui.ViewLoader;
 import org.fintrax.ui.control.HoverTooltips;
 import org.springframework.context.annotation.Scope;
@@ -42,18 +45,27 @@ public class MainController {
     @FXML
     private Button settingsButton;
 
+    @FXML
+    private Label demoIndicator;
+    @FXML
+    private HBox demoBanner;
+
     private boolean sidebarExpanded = true;
     private String currentView;
     private final ViewLoader viewLoader;
+    private final SettingsService settingsService;
 
-    public MainController(ViewLoader viewLoader) {
+    public MainController(ViewLoader viewLoader, SettingsService settingsService) {
         this.viewLoader = viewLoader;
+        this.settingsService = settingsService;
     }
 
     @FXML
     public void initialize() {
         log.info("MainController initialized");
         rootPane.getProperties().put(MainController.class.getName(), this);
+        demoBanner.setVisible(settingsService.isDemoMode());
+        demoBanner.setManaged(settingsService.isDemoMode());
         refreshLocale();
         loadView("bankAccounts");
     }

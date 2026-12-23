@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.eclipse.store.storage.exceptions.StorageException;
 import org.fintrax.fintx.BankingProtocol;
+import org.fintrax.fintx.DemoBankingProtocol;
 import org.fintrax.fintx.PinStorage;
 import org.fintrax.service.AccountService;
 import org.fintrax.service.ActivityLogger;
@@ -15,6 +16,7 @@ import org.fintrax.service.ResetService;
 import org.fintrax.service.RuleEngine;
 import org.fintrax.service.RuleService;
 import org.fintrax.service.SettingsService;
+import org.fintrax.service.DemoProfileService;
 import org.fintrax.service.SyncService;
 import org.fintrax.service.TransactionService;
 import org.fintrax.store.FintraxProperties;
@@ -26,12 +28,15 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.List;
 
 class FintraxSpringBootstrapTest {
     @TempDir
@@ -44,6 +49,27 @@ class FintraxSpringBootstrapTest {
             assertTrue(context.isActive());
             assertFalse(context instanceof WebServerApplicationContext);
             assertFalse(context.getEnvironment().containsProperty("server.port"));
+        }
+    }
+
+    @Test
+    void resolvesDemoPathsUnderDedicatedHomeDirectory() {
+        String[] prepared = FintraxSpringBootstrap.prepareArguments("--demo", "--spring.main.banner-mode=off");
+
+        assertArrayEquals(new String[]{"--spring.main.banner-mode=off", "--fintrax.demo=true",
+                "--fintrax.config.path=" + Path.of(System.getProperty("user.home"), ".fintrax-demo", "fintrax.properties"),
+                "--fintrax.storage.path=" + Path.of(System.getProperty("user.home"), ".fintrax-demo", "data"),
+                "--fintrax.backup.path=" + Path.of(System.getProperty("user.home"), ".fintrax-demo", "backups")},
+                prepared);
+    }
+
+    @Test
+    void rejectsPathOverridesWhenDemoModeIsRequested() {
+        for (String option : List.of("fintrax.config.path", "fintrax.storage.path", "fintrax.backup.path")) {
+            IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                    () -> FintraxSpringBootstrap.prepareArguments("--demo", "--" + option + "=/tmp/path"));
+
+            assertTrue(exception.getMessage().contains("--" + option));
         }
     }
 
@@ -90,6 +116,22 @@ class FintraxSpringBootstrapTest {
                 "--fintrax.config.path=" + tempDir.resolve("unavailable-fintrax.properties"))) {
             assertFalse(context.getBean(FintraxProperties.class).isAvailable());
             assertNotNull(context.getBean(StoreManager.class).getRoot());
+        }
+    }
+
+    @Test
+    void startsInitializedDemoProfileWithOfflineBankingProtocol() {
+        try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(
+                "--spring.main.banner-mode=off",
+                "--fintrax.demo=true",
+                "--fintrax.storage.path=" + tempDir.resolve("demo-data"),
+                "--fintrax.backup.path=" + tempDir.resolve("demo-backups"),
+                "--fintrax.config.path=" + tempDir.resolve("demo-fintrax.properties"))) {
+            assertTrue(context.getBean(FintraxProperties.class).isDemoMode());
+            assertTrue(context.getBean(BankingProtocol.class) instanceof DemoBankingProtocol);
+            assertEquals(2, context.getBean(PersistenceService.class).root().getAccounts().size());
+            assertTrue(context.getBean(PersistenceService.class).root().getDemoProfileState().isInitialized());
+            assertTrue(context.getBean(DemoProfileService.class).isDemoMode());
         }
     }
 

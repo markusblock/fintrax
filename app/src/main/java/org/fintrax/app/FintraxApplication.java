@@ -66,10 +66,12 @@ public final class FintraxApplication {
     }
 
     private static FintraxProperties resolveFintraxProperties(String[] args) {
-        String configurationFile = optionValue(args, "fintrax.config.path", FintraxProperties.DEFAULT_FILE);
-        String storageOverride = optionValue(args, "fintrax.storage.path", null);
-        String backupOverride = optionValue(args, "fintrax.backup.path", null);
-        return new FintraxProperties(Path.of(configurationFile), storageOverride, backupOverride);
+        String[] effectiveArgs = FintraxSpringBootstrap.prepareArguments(args);
+        String configurationFile = optionValue(effectiveArgs, "fintrax.config.path", FintraxProperties.DEFAULT_FILE);
+        String storageOverride = optionValue(effectiveArgs, "fintrax.storage.path", null);
+        String backupOverride = optionValue(effectiveArgs, "fintrax.backup.path", null);
+        boolean demoMode = optionValue(effectiveArgs, "fintrax.demo", "false").equalsIgnoreCase("true");
+        return new FintraxProperties(Path.of(configurationFile), storageOverride, backupOverride, demoMode);
     }
 
     private static String optionValue(String[] args, String option, String defaultValue) {

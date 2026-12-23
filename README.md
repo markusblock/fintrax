@@ -29,6 +29,14 @@ Start the application on macOS or Linux:
 
 On Windows, run `gradlew.bat :app:run` instead.
 
+Start the isolated demo profile on macOS or Linux:
+
+```sh
+./gradlew :app:run --args="--demo"
+```
+
+Demo data, configuration, and backups use `~/.fintrax-demo`; the regular profile remains unchanged.
+
 ## Database storage
 
 By default, Fintrax stores its database in `~/.fintrax/data` (`~` is your user home directory; for example, `~/` on macOS/Linux and `%USERPROFILE%` on Windows).

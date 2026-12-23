@@ -118,6 +118,19 @@
     -fx-text-fill: -color-fg-muted;
 }
 
+.demo-banner {
+    -fx-padding: 8 16 0 16;
+}
+
+.demo-indicator {
+    -fx-padding: 3 10;
+    -fx-background-color: -color-accent-subtle;
+    -fx-background-radius: 12;
+    -fx-text-fill: -color-accent-fg;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
 .transaction-workspace-total {
     -fx-font-weight: bold;
 }

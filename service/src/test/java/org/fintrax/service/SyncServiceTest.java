@@ -17,6 +17,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import java.time.LocalDateTime;
+import java.time.Clock;
+import java.time.ZoneId;
 
 import java.util.ArrayList;
 
@@ -88,6 +90,37 @@ class SyncServiceTest {
 
         assertEquals(List.of(imported.getId()), scopedPreview.matchingTransactions()
                 .stream().map(TransactionRulePreview::transactionId).toList());
+    }
+
+    @Test
+    void demoSyncNeedsNoPinOrBankProtocolAndLeavesRuleReviewForTheUser() {
+        DemoProfileService demoProfile = new DemoProfileService(persistence, true,
+                Clock.systemDefaultZone());
+        demoProfile.initializeIfNeeded();
+        BankAccount demoAccount = persistence.root().getAccounts().getFirst();
+        SyncService demoSyncService = new SyncService(persistence, bankingProtocol, transactionService,
+                accountService, new ActivityLogger(persistence), null, demoProfile);
+
+        SyncResult result = demoSyncService.syncAccount(demoAccount.getId(), null);
+
+        assertEquals(SyncStatus.SUCCESS, result.syncLog().getStatus());
+        assertTrue(result.syncLog().getNewCount() >= 1 && result.syncLog().getNewCount() <= 20);
+        assertEquals(0, bankingProtocol.fetchCount);
+        for (Long transactionId : result.newTransactionIds()) {
+            Transaction imported = transactionService.getTransaction(transactionId).orElseThrow();
+            assertNull(imported.getCategoryId());
+            assertTrue(imported.getLabelIds().isEmpty());
+            assertEquals(result.syncLog().getStartedAt(), imported.getCreatedAt());
+            assertEquals(result.syncLog().getStartedAt(), imported.getUpdatedAt());
+            assertFalse(imported.getBookingDate().isAfter(LocalDate.now()));
+        }
+
+        BankAccount savingsAccount = persistence.root().getAccounts().get(1);
+        SyncResult savingsResult = demoSyncService.syncAccount(savingsAccount.getId(), null);
+
+        assertEquals(SyncStatus.SUCCESS, savingsResult.syncLog().getStatus());
+        assertTrue(savingsResult.syncLog().getNewCount() >= 1);
+        assertEquals(0, bankingProtocol.fetchCount);
     }
 
     @Test

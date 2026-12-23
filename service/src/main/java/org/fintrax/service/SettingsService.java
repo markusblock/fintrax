@@ -60,6 +60,10 @@ public class SettingsService {
         return fintraxProperties.configuredStoragePath();
     }
 
+    public boolean isDemoMode() {
+        return fintraxProperties.isDemoMode();
+    }
+
     public Optional<String> getBackupWarning() {
         return fintraxProperties.startupWarning();
     }

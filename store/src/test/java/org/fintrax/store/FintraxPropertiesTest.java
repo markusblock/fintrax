@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -92,6 +93,18 @@ class FintraxPropertiesTest {
         assertFalse(properties.isAvailable());
         assertTrue(properties.startupWarning().isPresent());
         assertFalse(Files.exists(storagePath.resolve("backups")));
+    }
+
+    @Test
+    void demoProfileRejectsStorageAndBackupPathChanges() {
+        FintraxProperties properties = new FintraxProperties(
+                tempDir.resolve("demo.properties"), tempDir.resolve("data"), tempDir.resolve("backups"),
+                null, null, true);
+
+        assertThrows(IllegalStateException.class, () -> properties.saveStoragePath(tempDir.resolve("other-data")));
+        assertThrows(IllegalStateException.class,
+                () -> properties.saveDestination(tempDir.resolve("other-backups")));
+        assertTrue(properties.isDemoMode());
     }
 
     @Test
