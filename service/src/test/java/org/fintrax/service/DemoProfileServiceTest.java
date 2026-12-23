@@ -29,6 +29,7 @@ class DemoProfileServiceTest {
 
         DataRoot root = persistence.root();
         assertEquals(2, root.getAccounts().size());
+        assertEquals("Familie Mustermann", root.getAccounts().getFirst().getAccountHolder());
         assertEquals(1, root.getBanks().size());
         assertEquals(24, root.getTransactions().stream()
                 .filter(transaction -> transaction.getPurpose().contains("Gehalt"))
@@ -40,6 +41,8 @@ class DemoProfileServiceTest {
                 .anyMatch(transaction -> transaction.getCategoryId() != null
                         && categoryName(root, transaction.getCategoryId()).equals("Haushalt")
                         && transaction.getPurpose().contains("Garten")));
+        assertTrue(root.getTransactions().stream()
+                .anyMatch(transaction -> transaction.getPurpose().contains("Familie Mustermann")));
 
         root.getAccounts().getFirst().setAccountName("Presenter edit");
         int transactionCount = root.getTransactions().size();

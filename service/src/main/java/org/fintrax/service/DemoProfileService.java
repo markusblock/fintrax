@@ -28,7 +28,8 @@ import java.util.stream.Collectors;
 public class DemoProfileService implements ApplicationRunner {
     private static final int FEED_BATCH_DAYS = 7;
     private static final int MAX_FEED_TRANSACTIONS = 20;
-    private static final String FAMILY_NAME = "Familie Beispiel";
+    private static final String FAMILY_NAME = "Mustermann";
+    private static final String FAMILY_REFERENCE = "Familie " + FAMILY_NAME;
     private static final String CITY_UTILITIES_PAYEE = "Stadtwerke Beispielstadt";
     private static final String STREAMING_PAYEE = "StreamZeit";
     private static final String FITNESS_PAYEE = "Familien-Fitness";
@@ -40,40 +41,40 @@ public class DemoProfileService implements ApplicationRunner {
     private static final String LABEL_VACATION = "Urlaub";
     private static final String LABEL_GARDEN = "Garten";
     private static final HistoricalPattern GARDEN_TRANSACTION = new HistoricalPattern(
-            GARDEN_PAYEE, "Gartenbedarf Familie Beispiel", "-74.60", "Haushalt", LABEL_GARDEN, LABEL_FAMILY);
+            GARDEN_PAYEE, "Gartenbedarf " + FAMILY_REFERENCE, "-74.60", "Haushalt", LABEL_GARDEN, LABEL_FAMILY);
     private static final HistoricalPattern VACATION_TRANSACTION = new HistoricalPattern(
-            VACATION_PAYEE, "Sommerurlaub Familie Beispiel", "-428.00", "Reisen", LABEL_VACATION, "Kinder");
+            VACATION_PAYEE, "Sommerurlaub " + FAMILY_REFERENCE, "-428.00", "Reisen", LABEL_VACATION, "Kinder");
     private static final HistoricalPattern GIRO_TRANSFER = new HistoricalPattern(
-            "Dauerauftrag Sparkonto", "Sparrate Familie Beispiel", "-250.00", "Sparen", LABEL_RECURRING,
+            "Dauerauftrag Sparkonto", "Sparrate " + FAMILY_REFERENCE, "-250.00", "Sparen", LABEL_RECURRING,
             LABEL_FAMILY);
     private static final HistoricalPattern SAVINGS_TRANSFER = new HistoricalPattern(
-            "Familien-Girokonto", "Sparrate Familie Beispiel", "250.00", "Sparen", LABEL_RECURRING,
+            "Familien-Girokonto", "Sparrate " + FAMILY_REFERENCE, "250.00", "Sparen", LABEL_RECURRING,
             LABEL_FAMILY);
     private static final HistoricalPattern SAVINGS_INTEREST = new HistoricalPattern(
-            "Beispielbank", "Sparzinsen Familie Beispiel", "4.82", "Sonstige Einnahmen", LABEL_FAMILY, null);
+            "Beispielbank", "Sparzinsen " + FAMILY_REFERENCE, "4.82", "Sonstige Einnahmen", LABEL_FAMILY, null);
     private static final List<FeedPattern> FEED_PATTERNS = List.of(
-            new FeedPattern("BioMarkt Sonnenschein", "Einkauf Familie Beispiel", "-42.80"),
-            new FeedPattern(CITY_UTILITIES_PAYEE, "Abschlag Strom Familie Beispiel", "-89.00"),
-            new FeedPattern(STREAMING_PAYEE, "Monatsabo Familie Beispiel", "-12.99"),
-            new FeedPattern(FITNESS_PAYEE, "Mitgliedschaft Familie Beispiel", "-34.90"),
-            new FeedPattern(GARDEN_PAYEE, "Gartenbedarf Familie Beispiel", "-28.50"),
-            new FeedPattern("Bäckerei Krume", "Wochenende Familie Beispiel", "-14.20"),
-            new FeedPattern("Drogerie Glück", "Haushalt und Kinder Familie Beispiel", "-21.60"),
-            new FeedPattern(VACATION_PAYEE, "Urlaub Familie Beispiel", "-186.00")
+            new FeedPattern("BioMarkt Sonnenschein", "Einkauf " + FAMILY_REFERENCE, "-42.80"),
+            new FeedPattern(CITY_UTILITIES_PAYEE, "Abschlag Strom " + FAMILY_REFERENCE, "-89.00"),
+            new FeedPattern(STREAMING_PAYEE, "Monatsabo " + FAMILY_REFERENCE, "-12.99"),
+            new FeedPattern(FITNESS_PAYEE, "Mitgliedschaft " + FAMILY_REFERENCE, "-34.90"),
+            new FeedPattern(GARDEN_PAYEE, "Gartenbedarf " + FAMILY_REFERENCE, "-28.50"),
+            new FeedPattern("Bäckerei Krume", "Wochenende " + FAMILY_REFERENCE, "-14.20"),
+            new FeedPattern("Drogerie Glück", "Haushalt und Kinder " + FAMILY_REFERENCE, "-21.60"),
+            new FeedPattern(VACATION_PAYEE, "Urlaub " + FAMILY_REFERENCE, "-186.00")
     );
     private static final List<HistoricalPattern> MONTHLY_PATTERNS = List.of(
-            new HistoricalPattern("Mustertechnik GmbH", "Gehalt Familie Beispiel", "3250.00", CATEGORY_SALARY,
+            new HistoricalPattern("Mustertechnik GmbH", "Gehalt " + FAMILY_REFERENCE, "3250.00", CATEGORY_SALARY,
                     CATEGORY_SALARY, null),
-            new HistoricalPattern("Hausverwaltung Lindenhof", "Miete Familie Beispiel", "-1120.00", "Miete",
+            new HistoricalPattern("Hausverwaltung Lindenhof", "Miete " + FAMILY_REFERENCE, "-1120.00", "Miete",
                     LABEL_FAMILY, null),
             new HistoricalPattern(CITY_UTILITIES_PAYEE, "Abschlag Strom und Wasser", "-138.00", "Nebenkosten",
                     LABEL_RECURRING, null),
-            new HistoricalPattern(STREAMING_PAYEE, "Monatsabo Familie Beispiel", "-12.99", "Abos",
+            new HistoricalPattern(STREAMING_PAYEE, "Monatsabo " + FAMILY_REFERENCE, "-12.99", "Abos",
                     LABEL_RECURRING, null),
             new HistoricalPattern("Mobilfunk Beispiel", "Familientarif", "-39.95", "Abos", LABEL_RECURRING, null),
-            new HistoricalPattern(FITNESS_PAYEE, "Mitgliedschaft Familie Beispiel", "-34.90", "Fitness",
+            new HistoricalPattern(FITNESS_PAYEE, "Mitgliedschaft " + FAMILY_REFERENCE, "-34.90", "Fitness",
                     LABEL_RECURRING, null),
-            new HistoricalPattern("BioMarkt Sonnenschein", "Wocheneinkauf Familie Beispiel", "-96.40",
+            new HistoricalPattern("BioMarkt Sonnenschein", "Wocheneinkauf " + FAMILY_REFERENCE, "-96.40",
                     "Lebensmittel", LABEL_FAMILY, null),
             new HistoricalPattern("Bäckerei Krume", "Brot und Brötchen", "-16.80", "Lebensmittel",
                     LABEL_FAMILY, null)
@@ -246,7 +247,7 @@ public class DemoProfileService implements ApplicationRunner {
                 .bankId(bank.getId())
                 .iban("DE00123456780000000001")
                 .accountName("Familien-Girokonto")
-                .accountHolder(FAMILY_NAME)
+                .accountHolder(FAMILY_REFERENCE)
                 .accountType(AccountType.GIRO)
                 .currency("EUR")
                 .balance(new BigDecimal("3265.47"))
@@ -260,7 +261,7 @@ public class DemoProfileService implements ApplicationRunner {
                 .bankId(bank.getId())
                 .iban("DE00123456780000000002")
                 .accountName("Familien-Sparkonto")
-                .accountHolder(FAMILY_NAME)
+                .accountHolder(FAMILY_REFERENCE)
                 .accountType(AccountType.SAVINGS)
                 .currency("EUR")
                 .balance(new BigDecimal("12480.00"))
@@ -307,7 +308,7 @@ public class DemoProfileService implements ApplicationRunner {
 
     private void seedRules(DataRoot root, Map<String, Category> categories,
                            Map<String, Label> labels, LocalDateTime now) {
-        addRule(root, 1L, "Gehalt Familie Beispiel", "Mustertechnik GmbH", categories.get(CATEGORY_SALARY),
+        addRule(root, 1L, "Gehalt " + FAMILY_REFERENCE, "Mustertechnik GmbH", categories.get(CATEGORY_SALARY),
                 labels.get(LABEL_RECURRING), now);
         addRule(root, 2L, "Stadtwerke", CITY_UTILITIES_PAYEE, categories.get("Nebenkosten"),
                 labels.get(LABEL_RECURRING), now);
