@@ -30,7 +30,7 @@ public class DemoProfileService implements ApplicationRunner {
     private static final int MAX_FEED_TRANSACTIONS = 20;
     private static final String FAMILY_NAME = "Mustermann";
     private static final String FAMILY_REFERENCE = "Familie " + FAMILY_NAME;
-    private static final String CITY_UTILITIES_PAYEE = "Stadtwerke Beispielstadt";
+    private static final String CITY_UTILITIES_PAYEE = "Stadtwerke Musterstadt";
     private static final String STREAMING_PAYEE = "StreamZeit";
     private static final String FITNESS_PAYEE = "Familien-Fitness";
     private static final String GARDEN_PAYEE = "Gartenmarkt Grün";
@@ -51,7 +51,7 @@ public class DemoProfileService implements ApplicationRunner {
             "Familien-Girokonto", "Sparrate " + FAMILY_REFERENCE, "250.00", "Sparen", LABEL_RECURRING,
             LABEL_FAMILY);
     private static final HistoricalPattern SAVINGS_INTEREST = new HistoricalPattern(
-            "Beispielbank", "Sparzinsen " + FAMILY_REFERENCE, "4.82", "Sonstige Einnahmen", LABEL_FAMILY, null);
+            "Musterbank", "Sparzinsen " + FAMILY_REFERENCE, "4.82", "Sonstige Einnahmen", LABEL_FAMILY, null);
     private static final List<FeedPattern> FEED_PATTERNS = List.of(
             new FeedPattern("BioMarkt Sonnenschein", "Einkauf " + FAMILY_REFERENCE, "-42.80"),
             new FeedPattern(CITY_UTILITIES_PAYEE, "Abschlag Strom " + FAMILY_REFERENCE, "-89.00"),
@@ -71,7 +71,7 @@ public class DemoProfileService implements ApplicationRunner {
                     LABEL_RECURRING, null),
             new HistoricalPattern(STREAMING_PAYEE, "Monatsabo " + FAMILY_REFERENCE, "-12.99", "Abos",
                     LABEL_RECURRING, null),
-            new HistoricalPattern("Mobilfunk Beispiel", "Familientarif", "-39.95", "Abos", LABEL_RECURRING, null),
+            new HistoricalPattern("Mobilfunk Nord", "Familientarif", "-39.95", "Abos", LABEL_RECURRING, null),
             new HistoricalPattern(FITNESS_PAYEE, "Mitgliedschaft " + FAMILY_REFERENCE, "-34.90", "Fitness",
                     LABEL_RECURRING, null),
             new HistoricalPattern("BioMarkt Sonnenschein", "Wocheneinkauf " + FAMILY_REFERENCE, "-96.40",
@@ -233,7 +233,7 @@ public class DemoProfileService implements ApplicationRunner {
 
         Bank bank = Bank.builder()
                 .id(1L)
-                .name("Beispielbank")
+                .name("Musterbank")
                 .blz("12345678")
                 .bic("DEMOXXXXXXX")
                 .comment("Fiktives Demo-Institut; keine Online-Verbindung")

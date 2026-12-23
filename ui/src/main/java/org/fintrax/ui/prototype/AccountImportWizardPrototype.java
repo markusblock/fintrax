@@ -61,7 +61,7 @@ public final class AccountImportWizardPrototype extends Application {
                         "DE89 3704 0044 0532 0130 00", "COBADEFFXXX", "EUR", false),
                 new DiscoveredAccount("Savings account", "Tagesgeld", SAMPLE_ACCOUNT_HOLDER,
                         "DE75 5001 0517 0648 4898 90", SAMPLE_ING_BIC, "EUR", false),
-                new DiscoveredAccount("Joint account", "Girokonto", SAMPLE_ACCOUNT_HOLDER + ", Alex Beispiel",
+                new DiscoveredAccount("Joint account", "Girokonto", SAMPLE_ACCOUNT_HOLDER + ", Alex Mustermann",
                         "DE44 5001 0517 5407 3249 31", SAMPLE_ING_BIC, "EUR", true),
                 new DiscoveredAccount("Investment settlement", "Verrechnungskonto", SAMPLE_ACCOUNT_HOLDER,
                         "", SAMPLE_ING_BIC, "EUR", false)));

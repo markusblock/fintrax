@@ -43,6 +43,7 @@ class DemoProfileServiceTest {
                         && transaction.getPurpose().contains("Garten")));
         assertTrue(root.getTransactions().stream()
                 .anyMatch(transaction -> transaction.getPurpose().contains("Familie Mustermann")));
+        assertFalse(containsBeispielInSeededEntities(root));
 
         root.getAccounts().getFirst().setAccountName("Presenter edit");
         int transactionCount = root.getTransactions().size();
@@ -67,6 +68,7 @@ class DemoProfileServiceTest {
         assertEquals(firstAttempt.transactions().stream().map(Transaction::getChecksum).toList(),
                 retry.transactions().stream().map(Transaction::getChecksum).toList());
         assertTrue(firstAttempt.transactions().size() >= 1 && firstAttempt.transactions().size() <= 20);
+        assertFalse(firstAttempt.transactions().stream().anyMatch(this::containsBeispiel));
         assertTrue(firstAttempt.transactions().stream().allMatch(transaction ->
                 !transaction.getBookingDate().isAfter(TODAY)
                         && transaction.getBookingDate().equals(transaction.getValueDate())
@@ -145,5 +147,28 @@ class DemoProfileServiceTest {
     private String categoryName(DataRoot root, Long categoryId) {
         return root.getCategories().stream().filter(category -> category.getId().equals(categoryId))
                 .map(org.fintrax.model.Category::getName).findFirst().orElse("");
+    }
+
+    private boolean containsBeispielInSeededEntities(DataRoot root) {
+        return root.getBanks().stream().anyMatch(bank -> containsBeispiel(bank.getName(), bank.getComment()))
+                || root.getAccounts().stream().anyMatch(account -> containsBeispiel(account.getAccountName(),
+                account.getAccountHolder(), account.getComment()))
+                || root.getTransactions().stream().anyMatch(transaction -> containsBeispiel(
+                transaction.getOriginalPayee(), transaction.getPayeeDisplay(), transaction.getPurpose()))
+                || root.getCategories().stream().anyMatch(category -> containsBeispiel(category.getName()))
+                || root.getLabels().stream().anyMatch(label -> containsBeispiel(label.getName()))
+                || root.getRules().stream().anyMatch(rule -> containsBeispiel(rule.getName())
+                || rule.getConditions().stream().anyMatch(condition -> containsBeispiel(condition.getValue())));
+    }
+
+    private boolean containsBeispiel(String... values) {
+        return java.util.Arrays.stream(values)
+                .filter(java.util.Objects::nonNull)
+                .anyMatch(value -> value.contains("Beispiel"));
+    }
+
+    private boolean containsBeispiel(Transaction transaction) {
+        return containsBeispiel(transaction.getOriginalPayee(), transaction.getPayeeDisplay(),
+                transaction.getPurpose());
     }
 }
