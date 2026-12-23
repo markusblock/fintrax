@@ -136,17 +136,23 @@ class FintraxSpringBootstrapTest {
 
     @Test
     void startsInitializedDemoProfileWithOfflineBankingProtocol() {
-        try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(
-                "--spring.main.banner-mode=off",
-                "--fintrax.demo=true",
-                "--fintrax.storage.path=" + tempDir.resolve("demo-data"),
-                "--fintrax.backup.path=" + tempDir.resolve("demo-backups"),
-                "--fintrax.config.path=" + tempDir.resolve("demo-fintrax.properties"))) {
-            assertTrue(context.getBean(FintraxProperties.class).isDemoMode());
-            assertTrue(context.getBean(BankingProtocol.class) instanceof DemoBankingProtocol);
-            assertEquals(2, context.getBean(PersistenceService.class).root().getAccounts().size());
-            assertTrue(context.getBean(PersistenceService.class).root().getDemoProfileState().isInitialized());
-            assertTrue(context.getBean(DemoProfileService.class).isDemoMode());
+        String previousUserHome = System.getProperty("user.home");
+        System.setProperty("user.home", tempDir.toString());
+        try {
+            try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(
+                    "--demo", "--spring.main.banner-mode=off")) {
+                assertTrue(context.getBean(FintraxProperties.class).isDemoMode());
+                assertTrue(context.getBean(BankingProtocol.class) instanceof DemoBankingProtocol);
+                assertEquals(2, context.getBean(PersistenceService.class).root().getAccounts().size());
+                assertTrue(context.getBean(PersistenceService.class).root().getDemoProfileState().isInitialized());
+                assertTrue(context.getBean(DemoProfileService.class).isDemoMode());
+            }
+        } finally {
+            if (previousUserHome == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", previousUserHome);
+            }
         }
     }
 

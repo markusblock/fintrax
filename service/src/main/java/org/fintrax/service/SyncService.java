@@ -287,10 +287,12 @@ public class SyncService {
             }
 
             if (existing == null) {
+                LocalDateTime createdAt = fetched.getCreatedAt();
+                LocalDateTime updatedAt = fetched.getUpdatedAt();
                 Transaction created = transactionService.createTransaction(fetched);
                 if (demoSync) {
-                    created.setCreatedAt(fetched.getCreatedAt());
-                    created.setUpdatedAt(fetched.getUpdatedAt());
+                    created.setCreatedAt(createdAt);
+                    created.setUpdatedAt(updatedAt);
                     persistence.save(created);
                 }
                 localTransactions.add(created);
