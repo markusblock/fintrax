@@ -64,6 +64,13 @@ class FintraxSpringBootstrapTest {
     }
 
     @Test
+    void keepsDemoModeDisabledForRegularLaunches() {
+        String[] prepared = FintraxSpringBootstrap.prepareArguments("--spring.main.banner-mode=off");
+
+        assertArrayEquals(new String[]{"--spring.main.banner-mode=off", "--fintrax.demo=false"}, prepared);
+    }
+
+    @Test
     void rejectsPathOverridesWhenDemoModeIsRequested() {
         for (String option : List.of("fintrax.config.path", "fintrax.storage.path", "fintrax.backup.path")) {
             IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,

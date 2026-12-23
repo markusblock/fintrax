@@ -35,7 +35,9 @@ public class FintraxSpringBootstrap {
                     || isTrue(System.getenv("FINTRAX_DEMO"))) {
                 throw new IllegalArgumentException("Use --demo to activate an isolated demo profile");
             }
-            return arguments;
+            String[] normalArguments = Arrays.copyOf(arguments, arguments.length + 1);
+            normalArguments[arguments.length] = "--fintrax.demo=false";
+            return normalArguments;
         }
 
         for (String option : List.of("fintrax.config.path", "fintrax.storage.path", "fintrax.backup.path")) {
