@@ -2,8 +2,10 @@ package org.fintrax.ui.controller;
 
 import javafx.application.Platform;
 import javafx.scene.Parent;
+import javafx.scene.control.Button;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import javafx.fxml.FXMLLoader;
 import org.fintrax.config.I18n;
 import org.fintrax.fintx.BankingProtocol;
 import org.fintrax.model.*;
@@ -16,7 +18,9 @@ import org.fintrax.service.RuleService;
 import org.fintrax.service.SyncProgress;
 import org.fintrax.service.SyncResult;
 import org.fintrax.service.SyncService;
+import org.fintrax.service.SettingsService;
 import org.fintrax.service.TransactionService;
+import org.fintrax.store.FintraxProperties;
 import org.fintrax.ui.AbstractUITest;
 import org.fintrax.ui.ViewLoader;
 import org.fintrax.uitest.pom.AccountEditorPOM;
@@ -79,6 +83,44 @@ class BankAccountsControllerTest extends AbstractUITest {
 
         assertEquals(Color.web("#0d1117"), view.accountCardBackground(account.getId()));
         assertEquals(Color.web("#8b949e"), view.accountNameTextColor(account.getId()));
+    }
+
+    @Test
+    void demoModeDisablesAddingBankAccounts() {
+        SettingsService demoSettings = new SettingsService(persistenceService(),
+                applicationContext.getBean(FintraxProperties.class)) {
+            @Override
+            public boolean isDemoMode() {
+                return true;
+            }
+        };
+        BankAccountsController demoController = new BankAccountsController(
+                applicationContext.getBean(AccountService.class),
+                applicationContext.getBean(BankService.class),
+                applicationContext.getBean(SyncService.class),
+                applicationContext.getBean(org.fintrax.fintx.PinStorage.class),
+                applicationContext.getBean(ViewLoader.class),
+                applicationContext.getBean(RuleService.class),
+                applicationContext.getBean(CategoryService.class),
+                applicationContext.getBean(org.fintrax.service.LabelService.class),
+                demoSettings,
+                applicationContext.getBean(NewTransactionState.class));
+        AtomicReference<Boolean> addButtonDisabled = new AtomicReference<>();
+
+        interact(() -> {
+            FXMLLoader loader = new FXMLLoader(BankAccountsControllerTest.class
+                    .getResource("/fxml/bankAccounts.fxml"));
+            loader.setResources(I18n.getResourceBundle());
+            loader.setControllerFactory(type -> demoController);
+            try {
+                Parent demoRoot = loader.load();
+                addButtonDisabled.set(((Button) demoRoot.lookup("#addAccountButton")).isDisabled());
+            } catch (java.io.IOException exception) {
+                throw new IllegalStateException(exception);
+            }
+        });
+
+        assertTrue(Boolean.TRUE.equals(addButtonDisabled.get()));
     }
 
     @Test

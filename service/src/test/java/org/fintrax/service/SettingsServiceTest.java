@@ -50,8 +50,15 @@ class SettingsServiceTest {
 
         persistence.root().getSettings().put("theme", new AppSetting("theme", "solarized"));
 
-        assertEquals(SettingsService.DEFAULT_LANGUAGE, settings.getLanguage());
+        assertEquals("de", settings.getLanguage());
 
         assertEquals(SettingsService.DEFAULT_THEME, settings.getTheme());
+    }
+
+    @Test
+    void keepsEnglishAvailableAsAnExplicitPreference() {
+        settings.saveLanguage("en");
+
+        assertEquals("en", settings.getLanguage());
     }
 }

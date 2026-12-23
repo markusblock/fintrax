@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.eclipse.store.storage.exceptions.StorageException;
 import org.fintrax.fintx.BankingProtocol;
+import org.fintrax.fintx.DemoBankingProtocol;
 import org.fintrax.fintx.PinStorage;
 import org.fintrax.service.AccountService;
 import org.fintrax.service.ActivityLogger;
@@ -15,6 +16,7 @@ import org.fintrax.service.ResetService;
 import org.fintrax.service.RuleEngine;
 import org.fintrax.service.RuleService;
 import org.fintrax.service.SettingsService;
+import org.fintrax.service.DemoProfileService;
 import org.fintrax.service.SyncService;
 import org.fintrax.service.TransactionService;
 import org.fintrax.store.FintraxProperties;
@@ -26,12 +28,15 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.List;
 
 class FintraxSpringBootstrapTest {
     @TempDir
@@ -45,6 +50,44 @@ class FintraxSpringBootstrapTest {
             assertFalse(context instanceof WebServerApplicationContext);
             assertFalse(context.getEnvironment().containsProperty("server.port"));
         }
+    }
+
+    @Test
+    void resolvesDemoPathsUnderDedicatedHomeDirectory() {
+        String[] prepared = FintraxSpringBootstrap.prepareArguments("--demo", "--spring.main.banner-mode=off");
+
+        assertArrayEquals(new String[]{"--spring.main.banner-mode=off", "--fintrax.demo=true",
+                "--fintrax.config.path=" + Path.of(System.getProperty("user.home"), ".fintrax-demo", "fintrax.properties"),
+                "--fintrax.storage.path=" + Path.of(System.getProperty("user.home"), ".fintrax-demo", "data"),
+                "--fintrax.backup.path=" + Path.of(System.getProperty("user.home"), ".fintrax-demo", "backups")},
+                prepared);
+    }
+
+    @Test
+    void keepsDemoModeDisabledForRegularLaunches() {
+        String[] prepared = FintraxSpringBootstrap.prepareArguments("--spring.main.banner-mode=off");
+
+        assertArrayEquals(new String[]{"--spring.main.banner-mode=off", "--fintrax.demo=false"}, prepared);
+    }
+
+    @Test
+    void rejectsPathOverridesWhenDemoModeIsRequested() {
+        for (String option : List.of("fintrax.config.path", "fintrax.storage.path", "fintrax.backup.path")) {
+            IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                    () -> FintraxSpringBootstrap.prepareArguments("--demo", "--" + option + "=/tmp/path"));
+
+            assertTrue(exception.getMessage().contains("--" + option));
+        }
+    }
+
+    @Test
+    void requiresDemoFlagToActivateInternalDemoProperty() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> FintraxSpringBootstrap.prepareArguments("--fintrax.demo=true"));
+
+        assertTrue(exception.getMessage().contains("Use --demo"));
+        assertThrows(IllegalArgumentException.class,
+                () -> FintraxSpringBootstrap.prepareArguments("--demo", "--fintrax.demo=false"));
     }
 
     @Test
@@ -83,13 +126,67 @@ class FintraxSpringBootstrapTest {
     @Test
     void startsActiveStoreWhenBackupDestinationIsUnavailable() {
         Path storagePath = tempDir.resolve("unavailable-data");
-        try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(
+        try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(FintraxSpringBootstrap.class,
                 "--spring.main.banner-mode=off",
                 "--fintrax.storage.path=" + storagePath,
                 "--fintrax.backup.path=" + storagePath.resolve("backups"),
                 "--fintrax.config.path=" + tempDir.resolve("unavailable-fintrax.properties"))) {
             assertFalse(context.getBean(FintraxProperties.class).isAvailable());
             assertNotNull(context.getBean(StoreManager.class).getRoot());
+        }
+    }
+
+    @Test
+    void startsInitializedDemoProfileWithOfflineBankingProtocol() {
+        String previousUserHome = System.getProperty("user.home");
+        System.setProperty("user.home", tempDir.toString());
+        try {
+            try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(
+                    "--demo", "--spring.main.banner-mode=off")) {
+                assertTrue(context.getBean(FintraxProperties.class).isDemoMode());
+                assertTrue(context.getBean(BankingProtocol.class) instanceof DemoBankingProtocol);
+                assertEquals(2, context.getBean(PersistenceService.class).root().getAccounts().size());
+                assertTrue(context.getBean(PersistenceService.class).root().getDemoProfileState().isInitialized());
+                assertTrue(context.getBean(DemoProfileService.class).isDemoMode());
+            }
+        } finally {
+            if (previousUserHome == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", previousUserHome);
+            }
+        }
+    }
+
+    @Test
+    void keepsDemoBankAccountsAfterRestart() {
+        String previousUserHome = System.getProperty("user.home");
+        System.setProperty("user.home", tempDir.toString());
+        try {
+            List<Long> accountIds;
+            try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(
+                    "--demo", "--spring.main.banner-mode=off")) {
+                PersistenceService persistence = context.getBean(PersistenceService.class);
+                accountIds = persistence.root().getAccounts().stream()
+                        .map(account -> account.getId()).toList();
+                context.getBean(SyncService.class).syncAccount(accountIds.getFirst(), null);
+                assertEquals(accountIds.size(), persistence.root().getAccounts().size());
+            }
+
+            try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(
+                    "--demo", "--spring.main.banner-mode=off")) {
+                PersistenceService persistence = context.getBean(PersistenceService.class);
+                assertEquals(accountIds, persistence.root().getAccounts().stream()
+                        .map(account -> account.getId()).toList());
+                assertTrue(persistence.root().getTransactions().stream()
+                        .anyMatch(transaction -> accountIds.contains(transaction.getAccountId())));
+            }
+        } finally {
+            if (previousUserHome == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", previousUserHome);
+            }
         }
     }
 

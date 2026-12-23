@@ -786,7 +786,7 @@ class TransactionsViewTest extends AbstractUITest {
         String payee = testCategoryTransaction.getPayeeDisplay() == null
                 ? testCategoryTransaction.getOriginalPayee()
                 : testCategoryTransaction.getPayeeDisplay();
-        String expectedRuleName = "Rule for " + payee;
+        String expectedRuleName = I18n.get("dialog.createRule.defaultNameForPayee", payee);
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> applicationContext.getBean(RuleService.class)
                 .getAllRules().stream().anyMatch(rule -> rule.getName().equals(expectedRuleName)));
 
@@ -1000,7 +1000,8 @@ class TransactionsViewTest extends AbstractUITest {
         try {
             WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> view.details().viewportFitsContent());
         } catch (TimeoutException timeout) {
-            throw new AssertionError("Details panel height=" + view.details().panelHeight(), timeout);
+            throw new AssertionError("Transaction details did not fit: "
+                    + view.details().sizingMetrics(), timeout);
         }
         assertTrue(view.details().viewportFitsContent());
     }

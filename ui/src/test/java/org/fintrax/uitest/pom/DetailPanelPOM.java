@@ -5,10 +5,12 @@ import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.TitledPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
-import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.VBox;
 import org.testfx.api.FxRobot;
 
 import java.util.ArrayList;
@@ -141,8 +143,23 @@ public class DetailPanelPOM extends ViewPOM {
         });
     }
 
-    public double panelHeight() {
-        return read(() -> lookup("#detailPanel").getBoundsInParent().getHeight());
+    public String sizingMetrics() {
+        return read(() -> {
+            ScrollPane viewport = typed("#detailScrollPane", ScrollPane.class);
+            GridPane form = typed("#detailForm", GridPane.class);
+            SplitPane splitPane = typed("#transactionSplitPane", SplitPane.class);
+            VBox panel = typed("#detailPanel", VBox.class);
+            double width = viewport.getViewportBounds().getWidth();
+            double[] dividers = splitPane.getDividerPositions();
+            String divider = dividers.length == 0 ? "none" : Double.toString(dividers[0]);
+            return "splitPane=" + splitPane.getWidth() + "x" + splitPane.getHeight()
+                    + ", divider=" + divider
+                    + ", viewport=" + width + "x" + viewport.getViewportBounds().getHeight()
+                    + ", contentPrefHeight=" + form.prefHeight(width)
+                    + ", viewportPrefHeight=" + viewport.getPrefViewportHeight()
+                    + ", panelHeight=" + panel.getBoundsInParent().getHeight()
+                    + ", panelPrefHeight=" + panel.prefHeight(-1);
+        });
     }
 
     // ── Labels ──────────────────────────────────────────────────────────────

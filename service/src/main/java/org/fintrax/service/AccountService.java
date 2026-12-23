@@ -37,6 +37,20 @@ public class AccountService {
                 .orElse(0) + 1;
     }
 
+    private long allocateNextId() {
+        long maxStoredId = persistence.root().getAccounts().stream()
+                .map(BankAccount::getId)
+                .filter(java.util.Objects::nonNull)
+                .mapToLong(Long::longValue)
+                .max()
+                .orElse(0);
+        nextId = Math.max(nextId, maxStoredId + 1);
+        while (persistence.findAccount(nextId) != null) {
+            nextId++;
+        }
+        return nextId++;
+    }
+
     public BankAccount createAccount(String iban, String bic, String bankName, String accountHolder,
                                      AccountType accountType, String comment) {
         return createAccount(iban, bic, null, bankName, accountHolder, accountType, comment);
@@ -48,7 +62,7 @@ public class AccountService {
         Bank bank = bankService == null ? null
                 : bankService.findOrCreateLegacy(iban, bic, fintsServerUrl, bankName);
         BankAccount account = BankAccount.builder()
-                .id(nextId++)
+                .id(allocateNextId())
                 .bankId(bank == null ? null : bank.getId())
                 .iban(iban)
                 .accountName(bankName)
@@ -75,7 +89,7 @@ public class AccountService {
     public BankAccount createAccount(Long bankId, String iban, String accountName, String accountHolder,
                                      AccountType accountType, String currency, String comment) {
         BankAccount account = BankAccount.builder()
-                .id(nextId++)
+                .id(allocateNextId())
                 .bankId(bankId)
                 .iban(iban)
                 .accountName(accountName)

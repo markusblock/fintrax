@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":config"))
     implementation("org.springframework.boot:spring-boot-starter:${property("springBootVersion")}")
     implementation("org.springframework.boot:spring-boot-starter-json:${property("springBootVersion")}")
+    implementation("org.yaml:snakeyaml:2.4")
 
     testFixturesImplementation(project(":model"))
     testFixturesImplementation(project(":store"))

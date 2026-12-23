@@ -24,6 +24,7 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
@@ -31,6 +32,8 @@ import java.util.regex.Pattern;
 @Slf4j
 @Service
 public class SyncService {
+    private static final long DEMO_SYNC_STAGE_DELAY_MILLIS = 1_000;
+    private static final long DEMO_SYNC_CANCELLATION_POLL_MILLIS = 100;
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
     private static final String ACTIVITY_DETAILS_MARKER = "\n[FINTRAX_SYNC_DETAILS]\n";
     private static final String DIAGNOSTIC_DETAILS_MARKER = "\n[FINTRAX_SYNC_DIAGNOSTICS]\n";
@@ -40,26 +43,37 @@ public class SyncService {
     private final AccountService accountService;
     private final ActivityLogger activityLogger;
     private final BankService bankService;
+    private final DemoProfileService demoProfileService;
     private final AtomicInteger activeSyncs = new AtomicInteger();
     private long nextId = 1;
 
     @Autowired
     public SyncService(PersistenceService persistence, BankingProtocol bankingProtocol,
                        TransactionService transactionService, AccountService accountService,
-                       ActivityLogger activityLogger, BankService bankService) {
+                       ActivityLogger activityLogger, BankService bankService,
+                       DemoProfileService demoProfileService) {
         this.persistence = persistence;
         this.bankingProtocol = bankingProtocol;
         this.transactionService = transactionService;
         this.accountService = accountService;
         this.activityLogger = activityLogger;
         this.bankService = bankService;
+        this.demoProfileService = demoProfileService;
         initializeNextId();
     }
 
     public SyncService(PersistenceService persistence, BankingProtocol bankingProtocol,
                        TransactionService transactionService, AccountService accountService,
+                       ActivityLogger activityLogger, BankService bankService) {
+        this(persistence, bankingProtocol, transactionService, accountService, activityLogger,
+                bankService, null);
+    }
+
+    public SyncService(PersistenceService persistence, BankingProtocol bankingProtocol,
+                       TransactionService transactionService, AccountService accountService,
                        ActivityLogger activityLogger) {
-        this(persistence, bankingProtocol, transactionService, accountService, activityLogger, (BankService) null);
+        this(persistence, bankingProtocol, transactionService, accountService, activityLogger,
+                (BankService) null, null);
     }
 
     private void initializeNextId() {
@@ -100,7 +114,8 @@ public class SyncService {
         if (account.isSyncExcluded()) {
             throw new IllegalStateException("Bank sync is disabled for account: " + accountId);
         }
-        if (pin == null || pin.isBlank()) {
+        boolean demoMode = demoProfileService != null && demoProfileService.isDemoMode();
+        if (!demoMode && (pin == null || pin.isBlank())) {
             throw new IllegalArgumentException("A PIN is required for each bank sync.");
         }
 
@@ -121,10 +136,26 @@ public class SyncService {
         AtomicReference<SyncStage> currentStage = new AtomicReference<>(SyncStage.CONNECTION);
         int downloadedCount = 0;
         boolean authenticationFailed = false;
+        DemoProfileService.FeedBatch demoBatch = null;
         try {
             throwIfCancelled(cancellationRequested);
-            BankingSyncData syncData = fetchBankSyncData(account, pin, currentStage, progress,
-                    cancellationRequested);
+            if (demoMode) {
+                waitForDemoSyncStage(cancellationRequested);
+            }
+            BankingSyncData syncData;
+            if (demoMode) {
+                currentStage.set(SyncStage.AUTHENTICATION);
+                syncLog.setStage(currentStage.get());
+                reportProgress(progress, accountId, currentStage.get(), 0, 0, 0);
+                waitForDemoSyncStage(cancellationRequested);
+                demoBatch = demoProfileService.nextBatch(account, syncLog.getStartedAt());
+                currentStage.set(SyncStage.DATA_RETRIEVAL);
+                syncLog.setStage(currentStage.get());
+                reportProgress(progress, accountId, currentStage.get(), 0, 0, 0);
+                syncData = new BankingSyncData(demoBatch.transactions(), null, null);
+            } else {
+                syncData = fetchBankSyncData(account, pin, currentStage, progress, cancellationRequested);
+            }
             currentStage.set(SyncStage.DATA_RETRIEVAL);
             syncLog.setStage(currentStage.get());
             if (syncData == null || syncData.transactions() == null) {
@@ -135,6 +166,9 @@ public class SyncService {
             List<Transaction> fetchedTransactions = syncData.transactions();
             downloadedCount = fetchedTransactions.size();
             reportProgress(progress, accountId, SyncStage.DATA_RETRIEVAL, downloadedCount, 0, 0);
+            if (demoMode) {
+                waitForDemoSyncStage(cancellationRequested);
+            }
             validateFetchedTransactions(accountId, fetchedTransactions, currentStage, cancellationRequested);
 
             SyncDiagnostics fetchedDiagnostics = SyncDiagnostics.from(fetchedTransactions);
@@ -149,8 +183,14 @@ public class SyncService {
             syncLog.setStage(currentStage.get());
             importFetchedTransactions(accountId, syncData, importCounts, syncLog, currentStage,
                     progress, cancellationRequested);
+            if (demoMode) {
+                waitForDemoSyncStage(cancellationRequested);
+            }
             recordSuccessfulSync(accountId, syncLog, downloadedCount, importCounts, progress,
                     fetchedDiagnostics);
+            if (demoBatch != null) {
+                demoProfileService.completeBatch(accountId, demoBatch.nextCursor());
+            }
         } catch (Exception e) {
             if (isCancellationRequested(cancellationRequested)) {
                 SyncDiagnostics fetchedDiagnostics = diagnostics.get();
@@ -226,6 +266,7 @@ public class SyncService {
                                            AtomicReference<SyncStage> currentStage,
                                            Consumer<SyncProgress> progress,
                                            BooleanSupplier cancellationRequested) {
+        boolean demoSync = demoProfileService != null && demoProfileService.isDemoMode();
         List<Transaction> fetchedTransactions = syncData.transactions();
         int downloadedCount = fetchedTransactions.size();
         currentStage.set(SyncStage.DATA_IMPORT);
@@ -263,12 +304,23 @@ public class SyncService {
             }
 
             if (existing == null) {
+                LocalDateTime createdAt = fetched.getCreatedAt();
+                LocalDateTime updatedAt = fetched.getUpdatedAt();
                 Transaction created = transactionService.createTransaction(fetched);
+                if (demoSync) {
+                    created.setCreatedAt(createdAt);
+                    created.setUpdatedAt(updatedAt);
+                    persistence.save(created);
+                }
                 localTransactions.add(created);
                 matchedTransactions.add(created);
                 importCounts.addNew(created.getId(), fetched.getBookingDate());
             } else {
                 transactionService.updateFromBank(existing, fetched);
+                if (demoSync) {
+                    existing.setUpdatedAt(fetched.getUpdatedAt());
+                    persistence.save(existing);
+                }
                 matchedTransactions.add(existing);
                 importCounts.markKnown(fetched.getBookingDate());
             }
@@ -352,6 +404,24 @@ public class SyncService {
     private void throwIfCancelled(BooleanSupplier cancellationRequested) {
         if (isCancellationRequested(cancellationRequested)) {
             throw new CancellationException("Bank sync cancelled");
+        }
+    }
+
+    private void waitForDemoSyncStage(BooleanSupplier cancellationRequested) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DEMO_SYNC_STAGE_DELAY_MILLIS);
+        while (true) {
+            throwIfCancelled(cancellationRequested);
+            long remainingNanos = deadline - System.nanoTime();
+            if (remainingNanos <= 0) {
+                return;
+            }
+            long pollNanos = TimeUnit.MILLISECONDS.toNanos(DEMO_SYNC_CANCELLATION_POLL_MILLIS);
+            try {
+                TimeUnit.NANOSECONDS.sleep(Math.min(remainingNanos, pollNanos));
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new CancellationException("Bank sync cancelled");
+            }
         }
     }
 

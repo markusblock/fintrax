@@ -109,6 +109,7 @@ public class BankAccountsController {
     @FXML
     public void initialize() {
         log.info("BankAccountsController initialized");
+        addAccountButton.setDisable(settingsService.isDemoMode());
         loadAccounts();
         loadSyncLogs();
     }
@@ -226,6 +227,7 @@ public class BankAccountsController {
 
     @FXML
     private void onAddAccount() {
+        if (settingsService.isDemoMode()) return;
         try {
             Parent root = viewLoader.load("addAccountDialog");
 
@@ -316,6 +318,9 @@ public class BankAccountsController {
                 .filter(java.util.Objects::nonNull)
                 .filter(account -> !account.isSyncExcluded())
                 .toList();
+        if (settingsService.isDemoMode()) {
+            return accounts.isEmpty() ? null : new SyncBatch(accounts, new LinkedHashMap<>());
+        }
         Map<String, List<BankAccount>> accountsByBank = new LinkedHashMap<>();
         for (BankAccount account : accounts) {
             accountsByBank.computeIfAbsent(syncBankKey(account), ignored -> new ArrayList<>()).add(account);
@@ -380,8 +385,8 @@ public class BankAccountsController {
     private void onSyncAccount(Long accountId) {
         Optional<BankAccount> account = accountService.getAccount(accountId);
         if (account.isEmpty()) return;
-        String pin = showPinDialog(bankDisplayName(account.get()), 1);
-        if (pin == null) return;
+        String pin = settingsService.isDemoMode() ? null : showPinDialog(bankDisplayName(account.get()), 1);
+        if (!settingsService.isDemoMode() && pin == null) return;
 
         final String finalPin = pin;
         SyncProgressDialog progressDialog = new SyncProgressDialog(rootPane.getScene().getWindow());

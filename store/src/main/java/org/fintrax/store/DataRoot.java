@@ -19,4 +19,12 @@ public class DataRoot {
     private List<SyncLog> syncLogs = new ArrayList<>();
     private List<ActivityLog> activityLogs = new ArrayList<>();
     private Map<String, AppSetting> settings = new HashMap<>();
+    private DemoProfileState demoProfileState = new DemoProfileState();
+
+    public DemoProfileState getDemoProfileState() {
+        if (demoProfileState == null) {
+            demoProfileState = new DemoProfileState();
+        }
+        return demoProfileState;
+    }
 }

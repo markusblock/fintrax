@@ -219,6 +219,13 @@ public class BankService {
 
     private Bank createBankRecord(String blz, String name, String bic, String fintsServerUrl,
                                   String fintsUserId, String fintsCustomerId, String comment) {
+        long maxStoredId = persistence.root().getBanks().stream()
+                .map(Bank::getId)
+                .filter(java.util.Objects::nonNull)
+                .mapToLong(Long::longValue)
+                .max()
+                .orElse(0);
+        nextId = Math.max(nextId, maxStoredId + 1);
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
         Bank bank = Bank.builder()
                 .id(nextId++)

@@ -13,7 +13,7 @@ import java.util.Optional;
 public class SettingsService {
     public static final String LANGUAGE_KEY = "language";
     public static final String THEME_KEY = "theme";
-    public static final String DEFAULT_LANGUAGE = "en";
+    public static final String DEFAULT_LANGUAGE = "de";
     public static final String DEFAULT_THEME = "light";
 
     private final PersistenceService persistence;
@@ -60,6 +60,10 @@ public class SettingsService {
         return fintraxProperties.configuredStoragePath();
     }
 
+    public boolean isDemoMode() {
+        return fintraxProperties.isDemoMode();
+    }
+
     public Optional<String> getBackupWarning() {
         return fintraxProperties.startupWarning();
     }
@@ -86,7 +90,7 @@ public class SettingsService {
     }
 
     private boolean isSupportedLanguage(String language) {
-        return DEFAULT_LANGUAGE.equals(language) || "de".equals(language);
+        return DEFAULT_LANGUAGE.equals(language) || "en".equals(language);
     }
 
     private boolean isSupportedTheme(String theme) {

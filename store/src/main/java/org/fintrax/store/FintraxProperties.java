@@ -27,6 +27,7 @@ public final class FintraxProperties {
     private final Path legacyPropertiesFile;
     private final Path storagePath;
     private final Path destination;
+    private final boolean demoMode;
     private final AtomicReference<Path> configuredStoragePath = new AtomicReference<>();
     private final AtomicReference<Path> configuredDestination = new AtomicReference<>();
     private String configurationWarning;
@@ -35,12 +36,23 @@ public final class FintraxProperties {
     private boolean removeLegacyBackupConfig;
 
     public FintraxProperties(Path propertiesFile, String storageOverride, String backupOverride) {
+        this(propertiesFile, storageOverride, backupOverride, false);
+    }
+
+    public FintraxProperties(Path propertiesFile, String storageOverride, String backupOverride,
+                             boolean demoMode) {
         this(propertiesFile, defaultStoragePath(), defaultBackupPath(),
-                storageOverride, backupOverride);
+                storageOverride, backupOverride, demoMode);
     }
 
     FintraxProperties(Path propertiesFile, Path defaultStoragePath, Path defaultBackupPath,
                        String storageOverride, String backupOverride) {
+        this(propertiesFile, defaultStoragePath, defaultBackupPath, storageOverride, backupOverride, false);
+    }
+
+    FintraxProperties(Path propertiesFile, Path defaultStoragePath, Path defaultBackupPath,
+                       String storageOverride, String backupOverride, boolean demoMode) {
+        this.demoMode = demoMode;
         this.propertiesFile = normalize(propertiesFile);
         this.legacyPropertiesFile = isDefaultPropertiesFile(this.propertiesFile)
                 ? this.propertiesFile.resolveSibling("backup.properties") : null;
@@ -86,6 +98,11 @@ public final class FintraxProperties {
         return storagePath;
     }
 
+    /** Returns whether storage and backup paths are fixed by demo mode. */
+    public boolean isDemoMode() {
+        return demoMode;
+    }
+
     /** Returns the storage directory currently configured for the next launch. */
     public Path configuredStoragePath() {
         return configuredStoragePath.get();
@@ -128,6 +145,7 @@ public final class FintraxProperties {
 
     /** Persists a backup destination for the next app launch. */
     public synchronized void saveDestination(Path selectedDestination) {
+        ensurePathsEditable();
         Path normalizedDestination = normalize(selectedDestination);
         validateOverlap(configuredStoragePath.get(), normalizedDestination).ifPresent(message -> {
             throw new IllegalArgumentException(message);
@@ -137,6 +155,7 @@ public final class FintraxProperties {
 
     /** Persists a storage directory for the next app launch. */
     public synchronized void saveStoragePath(Path selectedStoragePath) {
+        ensurePathsEditable();
         Path normalizedStoragePath = normalize(selectedStoragePath);
         validateOverlap(normalizedStoragePath, configuredDestination.get()).ifPresent(message -> {
             throw new IllegalArgumentException(message);
@@ -302,6 +321,12 @@ public final class FintraxProperties {
             }
         } catch (IOException exception) {
             throw new IllegalStateException("Cannot save Fintrax configuration: " + propertiesFile, exception);
+        }
+    }
+
+    private void ensurePathsEditable() {
+        if (demoMode) {
+            throw new IllegalStateException("Storage and backup paths cannot be changed in demo mode");
         }
     }
 

@@ -16,7 +16,8 @@ public class StoreConfiguration {
     FintraxProperties fintraxProperties(Environment environment) {
         String configurationFile = environment.getProperty("fintrax.config.path", FintraxProperties.DEFAULT_FILE);
         return new FintraxProperties(Path.of(configurationFile),
-                environment.getProperty("fintrax.storage.path"), environment.getProperty("fintrax.backup.path"));
+                environment.getProperty("fintrax.storage.path"), environment.getProperty("fintrax.backup.path"),
+                environment.getProperty("fintrax.demo", Boolean.class, false));
     }
 
     @Bean

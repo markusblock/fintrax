@@ -46,7 +46,7 @@ public class TransactionDetailsPanelController {
     private static final String PENDING_STYLE_CLASS = "pending";
     private static final double TABLE_DIVIDER_WITH_DETAILS = 0.55;
     private static final double TABLE_DIVIDER_WITHOUT_DETAILS = 1.0;
-    private static final double MIN_TABLE_HEIGHT_WITH_DETAILS = 150;
+    private static final double MIN_TABLE_HEIGHT_WITH_DETAILS = 100;
     private static final double DETAIL_VIEWPORT_HEIGHT_BUFFER = 8;
 
     @FXML
@@ -103,6 +103,7 @@ public class TransactionDetailsPanelController {
     private SplitPane splitPane;
     private Set<TableColumn<?, ?>> interactiveColumns = Set.of();
     private boolean detailVisible;
+    private boolean detailResizeScheduled;
 
     public TransactionDetailsPanelController(AccountService accountService,
                                              CategoryService categoryService,
@@ -126,13 +127,16 @@ public class TransactionDetailsPanelController {
         });
         transactionTable.addEventFilter(MouseEvent.MOUSE_CLICKED, this::openDetailsOnDoubleClick);
         splitPane.heightProperty().addListener((observable, oldHeight, newHeight) -> {
-            if (detailVisible) Platform.runLater(this::sizeDetailPanelToContent);
+            scheduleDetailPanelResize();
         });
-        detailScrollPane.widthProperty().addListener((observable, oldWidth, newWidth) -> {
-            if (detailVisible) Platform.runLater(this::sizeDetailPanelToContent);
+        detailScrollPane.viewportBoundsProperty().addListener((observable, oldBounds, newBounds) -> {
+            if (oldBounds.getWidth() != newBounds.getWidth()
+                    || oldBounds.getHeight() != newBounds.getHeight()) {
+                scheduleDetailPanelResize();
+            }
         });
         additionalInformationPane.expandedProperty().addListener((observable, oldExpanded, expanded) -> {
-            if (detailVisible) Platform.runLater(this::sizeDetailPanelToContent);
+            scheduleDetailPanelResize();
         });
         Platform.runLater(detailPanel::applyCss);
     }
@@ -178,10 +182,19 @@ public class TransactionDetailsPanelController {
             if (selected == null) clearDetail();
             else loadDetail(selected);
             splitPane.setDividerPosition(0, TABLE_DIVIDER_WITH_DETAILS);
-            Platform.runLater(this::sizeDetailPanelToContent);
+            scheduleDetailPanelResize();
         } else {
             splitPane.setDividerPosition(0, TABLE_DIVIDER_WITHOUT_DETAILS);
         }
+    }
+
+    private void scheduleDetailPanelResize() {
+        if (!detailVisible || detailResizeScheduled) return;
+        detailResizeScheduled = true;
+        Platform.runLater(() -> {
+            detailResizeScheduled = false;
+            sizeDetailPanelToContent();
+        });
     }
 
     private void sizeDetailPanelToContent() {

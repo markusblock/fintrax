@@ -74,6 +74,19 @@ public class FintraxUI extends Application {
 
     private static void promptBackupRecovery(Stage owner, Throwable failure) {
         FintraxProperties backupConfiguration = getApplicationContext().getBean(FintraxProperties.class);
+        if (backupConfiguration.isDemoMode()) {
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            configureDialog(alert);
+            alert.initOwner(owner);
+            alert.setTitle(I18n.get(BACKUP_FAILURE_TITLE_KEY));
+            alert.setHeaderText(I18n.get(BACKUP_FAILURE_TITLE_KEY));
+            alert.setContentText(I18n.get("settings.demo.backup.failed", failure.getMessage()));
+            alert.getButtonTypes().setAll(ButtonType.OK);
+            alert.showAndWait();
+            owner.close();
+            Platform.exit();
+            return;
+        }
         while (owner.isShowing()) {
             Alert alert = new Alert(Alert.AlertType.WARNING);
             configureDialog(alert);
