@@ -19,6 +19,7 @@ import java.util.List;
 @SpringBootConfiguration
 @Import({StoreConfiguration.class, FintxConfiguration.class, ServiceConfiguration.class, UiModule.class})
 public class FintraxSpringBootstrap {
+    private static final String DEMO_MODE_OPTION = "fintrax.demo";
     private static final List<String> DEMO_PATH_OPTIONS = List.of(
             "fintrax.config.path", "fintrax.storage.path", "fintrax.backup.path");
 
@@ -44,7 +45,7 @@ public class FintraxSpringBootstrap {
     }
 
     private static void ensureDemoNotImplicitlyEnabled(String[] arguments) {
-        if (hasOption(arguments, "fintrax.demo") || isTrue(System.getProperty("fintrax.demo"))
+        if (hasOption(arguments, DEMO_MODE_OPTION) || isTrue(System.getProperty(DEMO_MODE_OPTION))
                 || isTrue(System.getenv("FINTRAX_DEMO"))) {
             throw new IllegalArgumentException("Use --demo to activate an isolated demo profile");
         }
@@ -52,20 +53,20 @@ public class FintraxSpringBootstrap {
 
     private static String[] appendDemoDisabled(String[] arguments) {
         String[] normalArguments = Arrays.copyOf(arguments, arguments.length + 1);
-        normalArguments[arguments.length] = "--fintrax.demo=false";
+        normalArguments[arguments.length] = "--" + DEMO_MODE_OPTION + "=false";
         return normalArguments;
     }
 
     private static String[] prepareDemoArguments(String[] arguments) {
         ensureDemoPathsAreNotOverridden(arguments);
-        if (hasOption(arguments, "fintrax.demo")) {
-            throw new IllegalArgumentException("--demo controls --fintrax.demo");
+        if (hasOption(arguments, DEMO_MODE_OPTION)) {
+            throw new IllegalArgumentException("--demo controls --" + DEMO_MODE_OPTION);
         }
         Path demoRoot = Path.of(System.getProperty("user.home"), ".fintrax-demo");
         List<String> prepared = Arrays.stream(arguments)
                 .filter(argument -> !"--demo".equals(argument) && !"--demo=true".equals(argument))
                 .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-        prepared.add("--fintrax.demo=true");
+        prepared.add("--" + DEMO_MODE_OPTION + "=true");
         prepared.add("--fintrax.config.path=" + demoRoot.resolve("fintrax.properties"));
         prepared.add("--fintrax.storage.path=" + demoRoot.resolve("data"));
         prepared.add("--fintrax.backup.path=" + demoRoot.resolve("backups"));
