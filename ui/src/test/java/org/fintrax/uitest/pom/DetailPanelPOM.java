@@ -143,10 +143,6 @@ public class DetailPanelPOM extends ViewPOM {
         });
     }
 
-    public double panelHeight() {
-        return read(() -> lookup("#detailPanel").getBoundsInParent().getHeight());
-    }
-
     public String sizingMetrics() {
         return read(() -> {
             ScrollPane viewport = typed("#detailScrollPane", ScrollPane.class);
