@@ -29,25 +29,54 @@ public class DemoProfileService implements ApplicationRunner {
     private static final int FEED_BATCH_DAYS = 7;
     private static final int MAX_FEED_TRANSACTIONS = 20;
     private static final String FAMILY_NAME = "Familie Beispiel";
+    private static final String CITY_UTILITIES_PAYEE = "Stadtwerke Beispielstadt";
+    private static final String STREAMING_PAYEE = "StreamZeit";
+    private static final String FITNESS_PAYEE = "Familien-Fitness";
+    private static final String GARDEN_PAYEE = "Gartenmarkt Grün";
+    private static final String VACATION_PAYEE = "Familienhotel Nordsee";
+    private static final String CATEGORY_SALARY = "Gehalt";
+    private static final String LABEL_FAMILY = "Familie";
+    private static final String LABEL_RECURRING = "Wiederkehrend";
+    private static final String LABEL_VACATION = "Urlaub";
+    private static final String LABEL_GARDEN = "Garten";
+    private static final HistoricalPattern GARDEN_TRANSACTION = new HistoricalPattern(
+            GARDEN_PAYEE, "Gartenbedarf Familie Beispiel", "-74.60", "Haushalt", LABEL_GARDEN, LABEL_FAMILY);
+    private static final HistoricalPattern VACATION_TRANSACTION = new HistoricalPattern(
+            VACATION_PAYEE, "Sommerurlaub Familie Beispiel", "-428.00", "Reisen", LABEL_VACATION, "Kinder");
+    private static final HistoricalPattern GIRO_TRANSFER = new HistoricalPattern(
+            "Dauerauftrag Sparkonto", "Sparrate Familie Beispiel", "-250.00", "Sparen", LABEL_RECURRING,
+            LABEL_FAMILY);
+    private static final HistoricalPattern SAVINGS_TRANSFER = new HistoricalPattern(
+            "Familien-Girokonto", "Sparrate Familie Beispiel", "250.00", "Sparen", LABEL_RECURRING,
+            LABEL_FAMILY);
+    private static final HistoricalPattern SAVINGS_INTEREST = new HistoricalPattern(
+            "Beispielbank", "Sparzinsen Familie Beispiel", "4.82", "Sonstige Einnahmen", LABEL_FAMILY, null);
     private static final List<FeedPattern> FEED_PATTERNS = List.of(
             new FeedPattern("BioMarkt Sonnenschein", "Einkauf Familie Beispiel", "-42.80"),
-            new FeedPattern("Stadtwerke Beispielstadt", "Abschlag Strom Familie Beispiel", "-89.00"),
-            new FeedPattern("StreamZeit", "Monatsabo Familie Beispiel", "-12.99"),
-            new FeedPattern("Familien-Fitness", "Mitgliedschaft Familie Beispiel", "-34.90"),
-            new FeedPattern("Gartenmarkt Grün", "Gartenbedarf Familie Beispiel", "-28.50"),
+            new FeedPattern(CITY_UTILITIES_PAYEE, "Abschlag Strom Familie Beispiel", "-89.00"),
+            new FeedPattern(STREAMING_PAYEE, "Monatsabo Familie Beispiel", "-12.99"),
+            new FeedPattern(FITNESS_PAYEE, "Mitgliedschaft Familie Beispiel", "-34.90"),
+            new FeedPattern(GARDEN_PAYEE, "Gartenbedarf Familie Beispiel", "-28.50"),
             new FeedPattern("Bäckerei Krume", "Wochenende Familie Beispiel", "-14.20"),
             new FeedPattern("Drogerie Glück", "Haushalt und Kinder Familie Beispiel", "-21.60"),
-            new FeedPattern("Familienhotel Nordsee", "Urlaub Familie Beispiel", "-186.00")
+            new FeedPattern(VACATION_PAYEE, "Urlaub Familie Beispiel", "-186.00")
     );
     private static final List<HistoricalPattern> MONTHLY_PATTERNS = List.of(
-            new HistoricalPattern("Mustertechnik GmbH", "Gehalt Familie Beispiel", "3250.00", "Gehalt", "Gehalt"),
-            new HistoricalPattern("Hausverwaltung Lindenhof", "Miete Familie Beispiel", "-1120.00", "Miete", "Familie"),
-            new HistoricalPattern("Stadtwerke Beispielstadt", "Abschlag Strom und Wasser", "-138.00", "Nebenkosten", "Wiederkehrend"),
-            new HistoricalPattern("StreamZeit", "Monatsabo Familie Beispiel", "-12.99", "Abos", "Wiederkehrend"),
-            new HistoricalPattern("Mobilfunk Beispiel", "Familientarif", "-39.95", "Abos", "Wiederkehrend"),
-            new HistoricalPattern("Familien-Fitness", "Mitgliedschaft Familie Beispiel", "-34.90", "Fitness", "Wiederkehrend"),
-            new HistoricalPattern("BioMarkt Sonnenschein", "Wocheneinkauf Familie Beispiel", "-96.40", "Lebensmittel", "Familie"),
-            new HistoricalPattern("Bäckerei Krume", "Brot und Brötchen", "-16.80", "Lebensmittel", "Familie")
+            new HistoricalPattern("Mustertechnik GmbH", "Gehalt Familie Beispiel", "3250.00", CATEGORY_SALARY,
+                    CATEGORY_SALARY, null),
+            new HistoricalPattern("Hausverwaltung Lindenhof", "Miete Familie Beispiel", "-1120.00", "Miete",
+                    LABEL_FAMILY, null),
+            new HistoricalPattern(CITY_UTILITIES_PAYEE, "Abschlag Strom und Wasser", "-138.00", "Nebenkosten",
+                    LABEL_RECURRING, null),
+            new HistoricalPattern(STREAMING_PAYEE, "Monatsabo Familie Beispiel", "-12.99", "Abos",
+                    LABEL_RECURRING, null),
+            new HistoricalPattern("Mobilfunk Beispiel", "Familientarif", "-39.95", "Abos", LABEL_RECURRING, null),
+            new HistoricalPattern(FITNESS_PAYEE, "Mitgliedschaft Familie Beispiel", "-34.90", "Fitness",
+                    LABEL_RECURRING, null),
+            new HistoricalPattern("BioMarkt Sonnenschein", "Wocheneinkauf Familie Beispiel", "-96.40",
+                    "Lebensmittel", LABEL_FAMILY, null),
+            new HistoricalPattern("Bäckerei Krume", "Brot und Brötchen", "-16.80", "Lebensmittel",
+                    LABEL_FAMILY, null)
     );
 
     private final PersistenceService persistence;
@@ -260,10 +289,10 @@ public class DemoProfileService implements ApplicationRunner {
     private Map<String, Label> seedLabels(DataRoot root, LocalDateTime createdAt) {
         Map<String, Label> labels = new HashMap<>();
         List.of(
-                label(1L, "Familie", "#4385F5", createdAt),
-                label(2L, "Wiederkehrend", "#8E63CE", createdAt),
-                label(3L, "Urlaub", "#22A06B", createdAt),
-                label(4L, "Garten", "#73A942", createdAt),
+                label(1L, LABEL_FAMILY, "#4385F5", createdAt),
+                label(2L, LABEL_RECURRING, "#8E63CE", createdAt),
+                label(3L, LABEL_VACATION, "#22A06B", createdAt),
+                label(4L, LABEL_GARDEN, "#73A942", createdAt),
                 label(5L, "Kinder", "#E3A008", createdAt)
         ).forEach(label -> {
             root.getLabels().add(label);
@@ -278,18 +307,18 @@ public class DemoProfileService implements ApplicationRunner {
 
     private void seedRules(DataRoot root, Map<String, Category> categories,
                            Map<String, Label> labels, LocalDateTime now) {
-        addRule(root, 1L, "Gehalt Familie Beispiel", "Mustertechnik GmbH", categories.get("Gehalt"),
-                labels.get("Wiederkehrend"), now);
-        addRule(root, 2L, "Stadtwerke", "Stadtwerke Beispielstadt", categories.get("Nebenkosten"),
-                labels.get("Wiederkehrend"), now);
-        addRule(root, 3L, "Fitnessstudio", "Familien-Fitness", categories.get("Fitness"),
-                labels.get("Wiederkehrend"), now);
-        addRule(root, 4L, "Gartenbedarf", "Gartenmarkt Grün", categories.get("Haushalt"),
-                labels.get("Garten"), now);
-        addRule(root, 5L, "Familienreisen", "Familienhotel Nordsee", categories.get("Reisen"),
-                labels.get("Urlaub"), now);
-        addRule(root, 6L, "Streaming-Abos", "StreamZeit", categories.get("Abos"),
-                labels.get("Wiederkehrend"), now);
+        addRule(root, 1L, "Gehalt Familie Beispiel", "Mustertechnik GmbH", categories.get(CATEGORY_SALARY),
+                labels.get(LABEL_RECURRING), now);
+        addRule(root, 2L, "Stadtwerke", CITY_UTILITIES_PAYEE, categories.get("Nebenkosten"),
+                labels.get(LABEL_RECURRING), now);
+        addRule(root, 3L, "Fitnessstudio", FITNESS_PAYEE, categories.get("Fitness"),
+                labels.get(LABEL_RECURRING), now);
+        addRule(root, 4L, "Gartenbedarf", GARDEN_PAYEE, categories.get("Haushalt"),
+                labels.get(LABEL_GARDEN), now);
+        addRule(root, 5L, "Familienreisen", VACATION_PAYEE, categories.get("Reisen"),
+                labels.get(LABEL_VACATION), now);
+        addRule(root, 6L, "Streaming-Abos", STREAMING_PAYEE, categories.get("Abos"),
+                labels.get(LABEL_RECURRING), now);
     }
 
     private void addRule(DataRoot root, Long id, String name, String pattern,
@@ -338,69 +367,65 @@ public class DemoProfileService implements ApplicationRunner {
                     default -> 20;
                 };
                 LocalDate bookingDate = month.withDayOfMonth(Math.min(preferredDay, dayLimit));
-                root.getTransactions().add(historicalTransaction(transactionId++, giro, pattern.payee(),
-                        pattern.purpose(), pattern.amount(), bookingDate, categories.get(pattern.category()),
-                        labels.get(pattern.label()), null));
+                root.getTransactions().add(historicalTransaction(transactionId++, giro, pattern,
+                        bookingDate, categories, labels));
             }
 
             if (month.getMonthValue() % 3 == 0) {
                 LocalDate gardenDate = month.withDayOfMonth(Math.min(18, dayLimit));
-                root.getTransactions().add(historicalTransaction(transactionId++, giro,
-                        "Gartenmarkt Grün", "Gartenbedarf Familie Beispiel", "-74.60", gardenDate,
-                        categories.get("Haushalt"), labels.get("Garten"), labels.get("Familie")));
+                root.getTransactions().add(historicalTransaction(transactionId++, giro, GARDEN_TRANSACTION,
+                        gardenDate, categories, labels));
             }
             if (month.getMonthValue() == 7 || month.getMonthValue() == 8) {
                 LocalDate vacationDate = month.withDayOfMonth(Math.min(22, dayLimit));
-                root.getTransactions().add(historicalTransaction(transactionId++, giro,
-                        "Familienhotel Nordsee", "Sommerurlaub Familie Beispiel", "-428.00", vacationDate,
-                        categories.get("Reisen"), labels.get("Urlaub"), labels.get("Kinder")));
+                root.getTransactions().add(historicalTransaction(transactionId++, giro, VACATION_TRANSACTION,
+                        vacationDate, categories, labels));
             }
 
             LocalDate transferDate = month.withDayOfMonth(Math.min(27, dayLimit));
-            root.getTransactions().add(historicalTransaction(transactionId++, giro,
-                    "Dauerauftrag Sparkonto", "Sparrate Familie Beispiel", "-250.00", transferDate,
-                    categories.get("Sparen"), labels.get("Wiederkehrend"), labels.get("Familie")));
-            root.getTransactions().add(historicalTransaction(transactionId++, savings,
-                    "Familien-Girokonto", "Sparrate Familie Beispiel", "250.00", transferDate,
-                    categories.get("Sparen"), labels.get("Wiederkehrend"), labels.get("Familie")));
+            root.getTransactions().add(historicalTransaction(transactionId++, giro, GIRO_TRANSFER,
+                    transferDate, categories, labels));
+            root.getTransactions().add(historicalTransaction(transactionId++, savings, SAVINGS_TRANSFER,
+                    transferDate, categories, labels));
             if (month.getMonthValue() % 3 == 0) {
                 LocalDate interestDate = month.withDayOfMonth(Math.min(30, dayLimit));
-                root.getTransactions().add(historicalTransaction(transactionId++, savings,
-                        "Beispielbank", "Sparzinsen Familie Beispiel", "4.82", interestDate,
-                        categories.get("Sonstige Einnahmen"), labels.get("Familie"), null));
+                root.getTransactions().add(historicalTransaction(transactionId++, savings, SAVINGS_INTEREST,
+                        interestDate, categories, labels));
             }
             month = month.plusMonths(1);
         }
     }
 
-    private Transaction historicalTransaction(long id, BankAccount account, String payee, String purpose,
-                                              String amount, LocalDate date, Category category,
-                                              Label firstLabel, Label secondLabel) {
+    private Transaction historicalTransaction(long id, BankAccount account, HistoricalPattern pattern,
+                                              LocalDate date, Map<String, Category> categories,
+                                              Map<String, Label> labels) {
         HashSet<Long> labelIds = new HashSet<>();
-        if (firstLabel != null) {
-            labelIds.add(firstLabel.getId());
-        }
-        if (secondLabel != null) {
-            labelIds.add(secondLabel.getId());
-        }
+        addLabelId(labelIds, labels.get(pattern.firstLabel()));
+        addLabelId(labelIds, labels.get(pattern.secondLabel()));
         LocalDateTime timestamp = date.atTime(LocalTime.NOON);
         return Transaction.builder()
                 .id(id)
                 .accountId(account.getId())
-                .originalPayee(payee)
-                .payeeDisplay(payee)
-                .purpose(purpose)
-                .amount(new BigDecimal(amount))
+                .originalPayee(pattern.payee())
+                .payeeDisplay(pattern.payee())
+                .purpose(pattern.purpose())
+                .amount(new BigDecimal(pattern.amount()))
                 .bookingDate(date)
                 .valueDate(date)
-                .transactionType(new BigDecimal(amount).signum() < 0 ? "DEBIT" : "CREDIT")
+                .transactionType(new BigDecimal(pattern.amount()).signum() < 0 ? "DEBIT" : "CREDIT")
                 .checksum("demo-seed-" + id)
-                .categoryId(category.getId())
+                .categoryId(categories.get(pattern.category()).getId())
                 .labelIds(labelIds)
                 .booked(true)
                 .createdAt(timestamp)
                 .updatedAt(timestamp)
                 .build();
+    }
+
+    private void addLabelId(HashSet<Long> labelIds, Label label) {
+        if (label != null) {
+            labelIds.add(label.getId());
+        }
     }
 
     private Transaction createFeedTransaction(BankAccount account, FeedPattern pattern,
@@ -441,7 +466,8 @@ public class DemoProfileService implements ApplicationRunner {
         }
     }
 
-    private record HistoricalPattern(String payee, String purpose, String amount, String category, String label) {
+    private record HistoricalPattern(String payee, String purpose, String amount, String category,
+                                     String firstLabel, String secondLabel) {
     }
 
     private record FeedPattern(String payee, String purpose, String amount) {

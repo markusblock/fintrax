@@ -169,7 +169,7 @@ public class SyncService {
             currentStage.set(SyncStage.DATA_IMPORT);
             syncLog.setStage(currentStage.get());
             importFetchedTransactions(accountId, syncData, importCounts, syncLog, currentStage,
-                    progress, cancellationRequested, demoBatch != null);
+                    progress, cancellationRequested);
             recordSuccessfulSync(accountId, syncLog, downloadedCount, importCounts, progress,
                     fetchedDiagnostics);
             if (demoBatch != null) {
@@ -249,7 +249,8 @@ public class SyncService {
                                            ImportCounts importCounts, SyncLog syncLog,
                                            AtomicReference<SyncStage> currentStage,
                                            Consumer<SyncProgress> progress,
-                                           BooleanSupplier cancellationRequested, boolean demoSync) {
+                                           BooleanSupplier cancellationRequested) {
+        boolean demoSync = demoProfileService != null && demoProfileService.isDemoMode();
         List<Transaction> fetchedTransactions = syncData.transactions();
         int downloadedCount = fetchedTransactions.size();
         currentStage.set(SyncStage.DATA_IMPORT);

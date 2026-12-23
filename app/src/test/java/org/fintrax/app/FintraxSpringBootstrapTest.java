@@ -86,6 +86,8 @@ class FintraxSpringBootstrapTest {
                 () -> FintraxSpringBootstrap.prepareArguments("--fintrax.demo=true"));
 
         assertTrue(exception.getMessage().contains("Use --demo"));
+        assertThrows(IllegalArgumentException.class,
+                () -> FintraxSpringBootstrap.prepareArguments("--demo", "--fintrax.demo=false"));
     }
 
     @Test

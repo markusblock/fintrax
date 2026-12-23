@@ -101,9 +101,11 @@ class FintraxPropertiesTest {
                 tempDir.resolve("demo.properties"), tempDir.resolve("data"), tempDir.resolve("backups"),
                 null, null, true);
 
-        assertThrows(IllegalStateException.class, () -> properties.saveStoragePath(tempDir.resolve("other-data")));
+        Path otherStoragePath = tempDir.resolve("other-data");
+        Path otherBackupPath = tempDir.resolve("other-backups");
+        assertThrows(IllegalStateException.class, () -> properties.saveStoragePath(otherStoragePath));
         assertThrows(IllegalStateException.class,
-                () -> properties.saveDestination(tempDir.resolve("other-backups")));
+                () -> properties.saveDestination(otherBackupPath));
         assertTrue(properties.isDemoMode());
     }
 

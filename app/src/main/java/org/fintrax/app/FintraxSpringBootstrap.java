@@ -19,6 +19,9 @@ import java.util.List;
 @SpringBootConfiguration
 @Import({StoreConfiguration.class, FintxConfiguration.class, ServiceConfiguration.class, UiModule.class})
 public class FintraxSpringBootstrap {
+    private static final List<String> DEMO_PATH_OPTIONS = List.of(
+            "fintrax.config.path", "fintrax.storage.path", "fintrax.backup.path");
+
     private FintraxSpringBootstrap() {
     }
 
@@ -28,47 +31,54 @@ public class FintraxSpringBootstrap {
 
     static String[] prepareArguments(String... args) {
         String[] arguments = args == null ? new String[0] : args;
-        boolean demoMode = Arrays.stream(arguments)
+        if (isDemoRequested(arguments)) {
+            return prepareDemoArguments(arguments);
+        }
+        ensureDemoNotImplicitlyEnabled(arguments);
+        return appendDemoDisabled(arguments);
+    }
+
+    private static boolean isDemoRequested(String[] arguments) {
+        return Arrays.stream(arguments)
                 .anyMatch(argument -> "--demo".equals(argument) || "--demo=true".equals(argument));
-        if (!demoMode) {
-            if (hasOption(arguments, "fintrax.demo") || isTrue(System.getProperty("fintrax.demo"))
-                    || isTrue(System.getenv("FINTRAX_DEMO"))) {
-                throw new IllegalArgumentException("Use --demo to activate an isolated demo profile");
-            }
-            String[] normalArguments = Arrays.copyOf(arguments, arguments.length + 1);
-            normalArguments[arguments.length] = "--fintrax.demo=false";
-            return normalArguments;
-        }
+    }
 
-        for (String option : List.of("fintrax.config.path", "fintrax.storage.path", "fintrax.backup.path")) {
-            if (hasOption(arguments, option) || System.getProperty(option) != null
-                    || System.getenv(toEnvironmentKey(option)) != null) {
-                throw new IllegalArgumentException("--demo cannot be combined with --" + option);
-            }
+    private static void ensureDemoNotImplicitlyEnabled(String[] arguments) {
+        if (hasOption(arguments, "fintrax.demo") || isTrue(System.getProperty("fintrax.demo"))
+                || isTrue(System.getenv("FINTRAX_DEMO"))) {
+            throw new IllegalArgumentException("Use --demo to activate an isolated demo profile");
         }
+    }
 
+    private static String[] appendDemoDisabled(String[] arguments) {
+        String[] normalArguments = Arrays.copyOf(arguments, arguments.length + 1);
+        normalArguments[arguments.length] = "--fintrax.demo=false";
+        return normalArguments;
+    }
+
+    private static String[] prepareDemoArguments(String[] arguments) {
+        ensureDemoPathsAreNotOverridden(arguments);
+        if (hasOption(arguments, "fintrax.demo")) {
+            throw new IllegalArgumentException("--demo controls --fintrax.demo");
+        }
         Path demoRoot = Path.of(System.getProperty("user.home"), ".fintrax-demo");
-        List<String> prepared = new ArrayList<>();
-        for (int index = 0; index < arguments.length; index++) {
-            String argument = arguments[index];
-            if (!"--demo".equals(argument) && !"--demo=true".equals(argument)) {
-                if (argument.equals("--fintrax.demo")) {
-                    if (index + 1 < arguments.length && !arguments[index + 1].startsWith("--")) {
-                        index++;
-                    }
-                    continue;
-                }
-                if (argument.startsWith("--fintrax.demo=")) {
-                    continue;
-                }
-                prepared.add(argument);
-            }
-        }
+        List<String> prepared = Arrays.stream(arguments)
+                .filter(argument -> !"--demo".equals(argument) && !"--demo=true".equals(argument))
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         prepared.add("--fintrax.demo=true");
         prepared.add("--fintrax.config.path=" + demoRoot.resolve("fintrax.properties"));
         prepared.add("--fintrax.storage.path=" + demoRoot.resolve("data"));
         prepared.add("--fintrax.backup.path=" + demoRoot.resolve("backups"));
         return prepared.toArray(String[]::new);
+    }
+
+    private static void ensureDemoPathsAreNotOverridden(String[] arguments) {
+        for (String option : DEMO_PATH_OPTIONS) {
+            if (hasOption(arguments, option) || System.getProperty(option) != null
+                    || System.getenv(toEnvironmentKey(option)) != null) {
+                throw new IllegalArgumentException("--demo cannot be combined with --" + option);
+            }
+        }
     }
 
     private static boolean hasOption(String[] args, String option) {
