@@ -109,6 +109,7 @@ public class BankAccountsController {
     @FXML
     public void initialize() {
         log.info("BankAccountsController initialized");
+        addAccountButton.setDisable(settingsService.isDemoMode());
         loadAccounts();
         loadSyncLogs();
     }
@@ -226,6 +227,7 @@ public class BankAccountsController {
 
     @FXML
     private void onAddAccount() {
+        if (settingsService.isDemoMode()) return;
         try {
             Parent root = viewLoader.load("addAccountDialog");
 

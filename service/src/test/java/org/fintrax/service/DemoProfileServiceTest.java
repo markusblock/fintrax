@@ -5,11 +5,17 @@ import org.fintrax.model.Transaction;
 import org.fintrax.store.DataRoot;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,6 +49,12 @@ class DemoProfileServiceTest {
                         && transaction.getPurpose().contains("Garten")));
         assertTrue(root.getTransactions().stream()
                 .anyMatch(transaction -> transaction.getPurpose().contains("Familie Mustermann")));
+        Map<LocalDate, List<Transaction>> transfersByDate = root.getTransactions().stream()
+                .filter(transaction -> transaction.getPurpose().startsWith("Sparrate"))
+                .collect(Collectors.groupingBy(Transaction::getBookingDate));
+        assertEquals(24, transfersByDate.size());
+        assertTrue(transfersByDate.values().stream().allMatch(transfers -> transfers.size() == 2
+                && transfers.get(0).getAmount().compareTo(transfers.get(1).getAmount().negate()) == 0));
         assertFalse(containsBeispielInSeededEntities(root));
 
         root.getAccounts().getFirst().setAccountName("Presenter edit");
@@ -52,6 +64,87 @@ class DemoProfileServiceTest {
         assertEquals("Presenter edit", root.getAccounts().getFirst().getAccountName());
         assertEquals(transactionCount, root.getTransactions().size());
         assertFalse(root.getDemoProfileState().isReseedPending());
+    }
+
+    @Test
+    void seedsRestaurantTransactionsWithMatchingCategoryAndLabel() {
+        InMemoryPersistence persistence = new InMemoryPersistence();
+        DemoProfileService profile = demoProfile(persistence);
+
+        profile.initializeIfNeeded();
+
+        DataRoot root = persistence.root();
+        Transaction restaurant = root.getTransactions().stream()
+                .filter(transaction -> transaction.getOriginalPayee().equals("Gasthaus Linden"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Restaurants", categoryName(root, restaurant.getCategoryId()));
+        assertTrue(root.getLabels().stream()
+                .filter(label -> restaurant.getLabelIds().contains(label.getId()))
+                .anyMatch(label -> label.getName().equals("Familie")));
+        assertTrue(restaurant.getAmount().signum() < 0);
+        assertTrue(restaurant.getAmount().abs().compareTo(new BigDecimal("15.00")) >= 0);
+        assertTrue(restaurant.getAmount().abs().compareTo(new BigDecimal("120.00")) <= 0);
+        assertFalse(restaurant.getBookingDate().isAfter(TODAY));
+    }
+
+    @Test
+    void seedsTransactionsForEveryCategory() {
+        InMemoryPersistence persistence = new InMemoryPersistence();
+        demoProfile(persistence).initializeIfNeeded();
+
+        DataRoot root = persistence.root();
+        Set<Long> allCategoryIds = root.getCategories().stream()
+                .map(org.fintrax.model.Category::getId)
+                .collect(Collectors.toSet());
+        Set<Long> categoryIdsWithTransactions = root.getTransactions().stream()
+                .map(Transaction::getCategoryId)
+                .collect(Collectors.toSet());
+
+        assertEquals(allCategoryIds, categoryIdsWithTransactions);
+    }
+
+    @Test
+    void generatesAnnualMainVacationAndQuarterlyWeekendWellnessTrips() {
+        InMemoryPersistence persistence = new InMemoryPersistence();
+        demoProfile(persistence).initializeIfNeeded();
+
+        List<Transaction> vacations = persistence.root().getTransactions();
+        List<Transaction> annualVacations = vacations.stream()
+                .filter(transaction -> transaction.getPurpose().startsWith("Jahresurlaub"))
+                .toList();
+        List<Transaction> wellnessWeekends = vacations.stream()
+                .filter(transaction -> transaction.getPurpose().startsWith("Wellness-Wochenende"))
+                .toList();
+
+        assertEquals(2, annualVacations.size());
+        assertTrue(annualVacations.stream().allMatch(transaction ->
+                transaction.getAmount().abs().compareTo(new BigDecimal("1200.00")) >= 0));
+        assertEquals(8, wellnessWeekends.size());
+        assertTrue(wellnessWeekends.stream().allMatch(transaction -> {
+            DayOfWeek day = transaction.getBookingDate().getDayOfWeek();
+            return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY;
+        }));
+    }
+
+    @Test
+    void generatesConfiguredFrequentTransactionsWithRandomAmounts() {
+        InMemoryPersistence persistence = new InMemoryPersistence();
+        demoProfile(persistence).initializeIfNeeded();
+
+        List<Transaction> bakeryTransactions = persistence.root().getTransactions().stream()
+                .filter(transaction -> transaction.getOriginalPayee().startsWith("Bäckerei")
+                        || transaction.getOriginalPayee().startsWith("Backstube"))
+                .toList();
+        Map<YearMonth, Long> countPerMonth = bakeryTransactions.stream().collect(Collectors.groupingBy(
+                transaction -> YearMonth.from(transaction.getBookingDate()), Collectors.counting()));
+
+        assertEquals(24, countPerMonth.size());
+        assertTrue(countPerMonth.values().stream().allMatch(count -> count >= 6 && count <= 10));
+        assertTrue(bakeryTransactions.stream().allMatch(transaction ->
+                transaction.getAmount().abs().compareTo(new BigDecimal("2.00")) >= 0
+                        && transaction.getAmount().abs().compareTo(new BigDecimal("18.00")) <= 0));
+        assertTrue(bakeryTransactions.stream().map(Transaction::getAmount).distinct().count() > 1);
     }
 
     @Test
@@ -65,8 +158,7 @@ class DemoProfileServiceTest {
         DemoProfileService.FeedBatch firstAttempt = profile.nextBatch(account, syncTime);
         DemoProfileService.FeedBatch retry = profile.nextBatch(account, syncTime);
 
-        assertEquals(firstAttempt.transactions().stream().map(Transaction::getChecksum).toList(),
-                retry.transactions().stream().map(Transaction::getChecksum).toList());
+        assertEquals(firstAttempt.transactions(), retry.transactions());
         assertTrue(firstAttempt.transactions().size() >= 1 && firstAttempt.transactions().size() <= 20);
         assertFalse(firstAttempt.transactions().stream().anyMatch(this::containsBeispiel));
         assertTrue(firstAttempt.transactions().stream().allMatch(transaction ->

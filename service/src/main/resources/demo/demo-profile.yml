@@ -1,0 +1,401 @@
+# Demo-only profile. Each active interval emits a random count of transactions;
+# booking dates are picked within the month, amounts in EUR, both deterministically.
+version: 1
+familyName: Mustermann
+
+bank:
+  id: 1
+  name: Musterbank
+  blz: "12345678"
+  bic: DEMOXXXXXXX
+  comment: "Fiktives Demo-Institut; keine Online-Verbindung"
+
+accounts:
+  - id: 1
+    key: giro
+    iban: DE00123456780000000001
+    name: Familien-Girokonto
+    type: GIRO
+    currency: EUR
+    balanceEur: "3265.47"
+    comment: "Fiktive Familie mit Kindern im Alter von 4 und 10 Jahren"
+  - id: 2
+    key: savings
+    iban: DE00123456780000000002
+    name: Familien-Sparkonto
+    type: SAVINGS
+    currency: EUR
+    balanceEur: "12480.00"
+    comment: "Fiktives Sparkonto für die Familie"
+
+labels:
+  - id: 1
+    name: Familie
+    color: "#4385F5"
+  - id: 2
+    name: Wiederkehrend
+    color: "#8E63CE"
+  - id: 3
+    name: Urlaub
+    color: "#22A06B"
+  - id: 4
+    name: Garten
+    color: "#73A942"
+  - id: 5
+    name: Kinder
+    color: "#E3A008"
+
+rules:
+  - id: 1
+    name: "Gehalt Familie {family}"
+    payeeContains: [Mustertechnik GmbH]
+    category: Einnahmen/Gehalt
+    label: Wiederkehrend
+  - id: 2
+    name: Stadtwerke
+    payeeContains: [Stadtwerke Musterstadt]
+    category: Wohnen/Nebenkosten
+    label: Wiederkehrend
+  - id: 3
+    name: Fitnessstudio
+    payeeContains: [Familien-Fitness]
+    category: Gesundheit/Fitness
+    label: Wiederkehrend
+  - id: 4
+    name: Gartenbedarf
+    payeeContains: [Gartenmarkt Grün, Pflanzenhof Sonnental]
+    category: Einkaufen/Haushalt
+    label: Garten
+  - id: 5
+    name: Familienreisen
+    payeeContains: [Familienhotel Nordsee, Wellnesshotel Seeblick, Kurhotel Waldquelle, Spa-Resort Bergquell]
+    category: Freizeit/Reisen
+    label: Urlaub
+  - id: 6
+    name: Streaming-Abos
+    payeeContains: [StreamZeit]
+    category: Freizeit/Abos
+    label: Wiederkehrend
+  - id: 7
+    name: Bäckerei
+    payeeContains: [Bäckerei Krume, Backstube Morgenrot, Bäckerei Kornzeit]
+    category: Ernährung/Lebensmittel
+    label: Familie
+  - id: 8
+    name: Restaurants
+    payeeContains: [Gasthaus Linden, Pizzeria Am Markt, Café Morgenrot]
+    category: Ernährung/Restaurants
+    label: Familie
+
+syncFeed:
+  batchDays: 7
+  minTransactions: 1
+  maxTransactions: 20
+
+transactions:
+  - id: salary
+    account: giro
+    payees: [Mustertechnik GmbH]
+    purposes: ["Gehalt Familie {family}"]
+    category: Einnahmen/Gehalt
+    labels: [Wiederkehrend]
+    schedule: {type: monthly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "3000.00", max: "3800.00", direction: income}
+  - id: rent
+    account: giro
+    payees: [Hausverwaltung Lindenhof]
+    purposes: ["Miete Familie {family}"]
+    category: Wohnen/Miete
+    labels: [Familie]
+    schedule: {type: monthly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "1000.00", max: "1250.00", direction: expense}
+  - id: utilities
+    account: giro
+    payees: [Stadtwerke Musterstadt]
+    purposes: ["Abschlag Strom und Wasser", "Abschlag Strom {family}"]
+    category: Wohnen/Nebenkosten
+    labels: [Wiederkehrend]
+    schedule: {type: monthly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "110.00", max: "165.00", direction: expense}
+  - id: streaming
+    account: giro
+    payees: [StreamZeit]
+    purposes: ["Monatsabo {family}"]
+    category: Freizeit/Abos
+    labels: [Wiederkehrend]
+    schedule: {type: monthly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "9.99", max: "17.99", direction: expense}
+  - id: mobile
+    account: giro
+    payees: [Mobilfunk Nord]
+    purposes: ["Familientarif {family}"]
+    category: Freizeit/Abos
+    labels: [Wiederkehrend]
+    schedule: {type: monthly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "29.95", max: "49.95", direction: expense}
+  - id: gym
+    account: giro
+    payees: [Familien-Fitness]
+    purposes: ["Mitgliedschaft {family}"]
+    category: Gesundheit/Fitness
+    labels: [Wiederkehrend]
+    schedule: {type: monthly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "29.90", max: "44.90", direction: expense}
+  - id: groceries
+    account: giro
+    payees: [BioMarkt Sonnenschein]
+    purposes: ["Wocheneinkauf {family}"]
+    category: Ernährung/Lebensmittel
+    labels: [Familie]
+    schedule: {type: monthly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "70.00", max: "135.00", direction: expense}
+  - id: bakery
+    account: giro
+    payees: [Bäckerei Krume, Backstube Morgenrot, Bäckerei Kornzeit]
+    purposes: ["Brot und Brötchen", "Frühstück Familie {family}"]
+    category: Ernährung/Lebensmittel
+    labels: [Familie]
+    schedule: {type: frequent, minOccurrences: 6, maxOccurrences: 10}
+    amountEur: {min: "2.00", max: "18.00", direction: expense}
+  - id: garden
+    account: giro
+    payees: [Gartenmarkt Grün, Pflanzenhof Sonnental]
+    purposes: ["Gartenbedarf Familie {family}"]
+    category: Einkaufen/Haushalt
+    labels: [Garten, Familie]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 3}
+    amountEur: {min: "10.00", max: "250.00", direction: expense}
+  - id: vacation
+    account: giro
+    payees: [Familienhotel Nordsee]
+    purposes: ["Jahresurlaub Familie {family}"]
+    category: Freizeit/Reisen
+    labels: [Urlaub, Kinder]
+    schedule: {type: yearly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "1200.00", max: "2600.00", direction: expense}
+  - id: wellnessWeekend
+    account: giro
+    payees: [Wellnesshotel Seeblick, Kurhotel Waldquelle, Spa-Resort Bergquell]
+    purposes: ["Wellness-Wochenende Familie {family}"]
+    category: Freizeit/Reisen
+    labels: [Urlaub]
+    schedule: {type: quarterly, minOccurrences: 1, maxOccurrences: 1, dateRule: weekend}
+    amountEur: {min: "220.00", max: "650.00", direction: expense}
+  - id: restaurant
+    account: giro
+    payees: [Gasthaus Linden, Pizzeria Am Markt, Café Morgenrot]
+    purposes: ["Abendessen Familie {family}", "Wochenendausflug"]
+    category: Ernährung/Restaurants
+    labels: [Familie]
+    schedule: {type: random, minOccurrences: 3, maxOccurrences: 6}
+    amountEur: {min: "15.00", max: "120.00", direction: expense}
+  - id: drugstore
+    account: giro
+    payees: [Drogerie Glück]
+    purposes: ["Haushalt und Kinder Familie {family}"]
+    category: Einkaufen/Haushalt
+    labels: [Kinder, Familie]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 3}
+    amountEur: {min: "8.00", max: "65.00", direction: expense}
+  - id: giroTransfer
+    pairedGroup: monthlySavingsTransfer
+    account: giro
+    payees: [Dauerauftrag Sparkonto]
+    purposes: ["Sparrate Familie {family}"]
+    category: Finanzen/Sparen
+    labels: [Wiederkehrend, Familie]
+    schedule: {type: monthly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "250.00", max: "250.00", direction: expense}
+  - id: savingsTransfer
+    pairedGroup: monthlySavingsTransfer
+    account: savings
+    payees: [Familien-Girokonto]
+    purposes: ["Sparrate Familie {family}"]
+    category: Finanzen/Sparen
+    labels: [Wiederkehrend, Familie]
+    schedule: {type: monthly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "250.00", max: "250.00", direction: income}
+  - id: savingsInterest
+    account: savings
+    payees: [Musterbank]
+    purposes: ["Sparzinsen Familie {family}"]
+    category: Einnahmen/Sonstige Einnahmen
+    labels: [Familie]
+    schedule: {type: quarterly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "3.00", max: "8.00", direction: income}
+  - id: freelance
+    account: giro
+    payees: [Kreativbüro Nord]
+    purposes: ["Projektarbeit Familie {family}"]
+    category: Einnahmen/Freelance
+    labels: [Familie]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 2}
+    amountEur: {min: "250.00", max: "900.00", direction: income}
+  - id: insurance
+    account: giro
+    payees: [Nordstern Versicherung]
+    purposes: ["Jahresbeitrag Hausrat Familie {family}"]
+    category: Wohnen/Versicherungen
+    labels: [Wiederkehrend]
+    schedule: {type: yearly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "80.00", max: "260.00", direction: expense}
+  - id: fuel
+    account: giro
+    payees: [Tankstelle West, Autohof Eichenweg]
+    purposes: ["Kraftstoff Familie {family}"]
+    category: Transport/Kraftstoff
+    labels: [Familie]
+    schedule: {type: frequent, minOccurrences: 3, maxOccurrences: 6}
+    amountEur: {min: "25.00", max: "90.00", direction: expense}
+  - id: publicTransport
+    account: giro
+    payees: [Verkehrsbetriebe Musterstadt]
+    purposes: ["Fahrkarten Familie {family}"]
+    category: Transport/ÖPNV
+    labels: [Familie]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 3}
+    amountEur: {min: "8.00", max: "75.00", direction: expense}
+  - id: carMaintenance
+    account: giro
+    payees: [Werkstatt am Ring]
+    purposes: ["Wartung Familienauto"]
+    category: Transport/KFZ-Wartung
+    labels: [Wiederkehrend]
+    schedule: {type: yearly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "90.00", max: "800.00", direction: expense}
+  - id: pharmacy
+    account: giro
+    payees: [Stadt-Apotheke, Apotheke am Markt]
+    purposes: ["Apotheke Familie {family}"]
+    category: Gesundheit/Arzt/Apotheke
+    labels: [Familie, Kinder]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 3}
+    amountEur: {min: "5.00", max: "85.00", direction: expense}
+  - id: clothing
+    account: giro
+    payees: [Modehaus Elbe, Kindermode Sonnenschein]
+    purposes: ["Kleidung Familie {family}"]
+    category: Einkaufen/Kleidung
+    labels: [Familie, Kinder]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 3}
+    amountEur: {min: "12.00", max: "180.00", direction: expense}
+  - id: electronics
+    account: giro
+    payees: [Technikpunkt Musterstadt]
+    purposes: ["Elektronik Familie {family}"]
+    category: Einkaufen/Elektronik
+    labels: [Familie]
+    schedule: {type: yearly, minOccurrences: 1, maxOccurrences: 2}
+    amountEur: {min: "25.00", max: "600.00", direction: expense}
+  - id: entertainment
+    account: giro
+    payees: [Kino Lichtblick, Theater am Park]
+    purposes: ["Freizeit Familie {family}", "Unterhaltung Familie {family}"]
+    category: Freizeit/Unterhaltung
+    labels: [Familie, Kinder]
+    schedule: {type: random, minOccurrences: 2, maxOccurrences: 5}
+    amountEur: {min: "8.00", max: "90.00", direction: expense}
+  - id: investments
+    account: giro
+    payees: [Musterbank Depot]
+    purposes: ["Sparplan Familie {family}"]
+    category: Finanzen/Investitionen
+    labels: [Wiederkehrend]
+    schedule: {type: monthly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "50.00", max: "300.00", direction: expense}
+  - id: taxesAndFees
+    account: giro
+    payees: [Finanzamt Musterstadt]
+    purposes: ["Abgabe Familie {family}"]
+    category: Finanzen/Gebühren/Steuern
+    labels: [Wiederkehrend]
+    schedule: {type: yearly, minOccurrences: 1, maxOccurrences: 2}
+    amountEur: {min: "40.00", max: "500.00", direction: expense}
+  - id: gifts
+    account: giro
+    payees: [Buchhandlung Kapitel, Spielwarenladen Wolke]
+    purposes: ["Geschenk Familie {family}"]
+    category: Sonstiges/Geschenke
+    labels: [Familie, Kinder]
+    schedule: {type: yearly, minOccurrences: 2, maxOccurrences: 4}
+    amountEur: {min: "10.00", max: "120.00", direction: expense}
+  - id: miscellaneous
+    account: giro
+    payees: [Alltagsmarkt Linden, Haushaltsladen Bunt]
+    purposes: ["Alltag Familie {family}"]
+    category: Sonstiges/Verschiedenes
+    labels: [Familie]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 4}
+    amountEur: {min: "5.00", max: "100.00", direction: expense}
+  - id: incomeOther
+    account: giro
+    payees: [Kundenservice Musterstadt]
+    purposes: ["Erstattung Familie {family}"]
+    category: Einnahmen
+    labels: [Familie]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 2}
+    amountEur: {min: "10.00", max: "180.00", direction: income}
+  - id: housingOther
+    account: giro
+    payees: [Baumarkt Heimat]
+    purposes: ["Wohnen Familie {family}"]
+    category: Wohnen
+    labels: [Familie]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 2}
+    amountEur: {min: "15.00", max: "220.00", direction: expense}
+  - id: foodOther
+    account: giro
+    payees: [Wochenmarkt Sonnental]
+    purposes: ["Markteinkauf Familie {family}"]
+    category: Ernährung
+    labels: [Familie]
+    schedule: {type: random, minOccurrences: 2, maxOccurrences: 4}
+    amountEur: {min: "8.00", max: "90.00", direction: expense}
+  - id: transportOther
+    account: giro
+    payees: [Parkhaus Zentrum, Autowäsche Klar]
+    purposes: ["Mobilität Familie {family}"]
+    category: Transport
+    labels: [Familie]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 3}
+    amountEur: {min: "4.00", max: "35.00", direction: expense}
+  - id: healthOther
+    account: giro
+    payees: [Gesundheitszentrum Linden]
+    purposes: ["Gesundheit Familie {family}"]
+    category: Gesundheit
+    labels: [Familie]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 2}
+    amountEur: {min: "15.00", max: "140.00", direction: expense}
+  - id: shoppingOther
+    account: giro
+    payees: [Kaufhaus Am Platz]
+    purposes: ["Einkauf Familie {family}"]
+    category: Einkaufen
+    labels: [Familie]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 3}
+    amountEur: {min: "10.00", max: "220.00", direction: expense}
+  - id: leisureOther
+    account: giro
+    payees: [Freizeitpark Sonnenhöhe]
+    purposes: ["Freizeit Familie {family}"]
+    category: Freizeit
+    labels: [Familie, Kinder]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 2}
+    amountEur: {min: "12.00", max: "160.00", direction: expense}
+  - id: financeOther
+    account: giro
+    payees: [Musterbank Service]
+    purposes: ["Finanzservice Familie {family}"]
+    category: Finanzen
+    labels: [Wiederkehrend]
+    schedule: {type: quarterly, minOccurrences: 1, maxOccurrences: 1}
+    amountEur: {min: "3.00", max: "30.00", direction: expense}
+  - id: otherRoot
+    account: giro
+    payees: [Fundbüro Musterstadt]
+    purposes: ["Sonstige Erstattung Familie {family}"]
+    category: Sonstiges
+    labels: [Familie]
+    schedule: {type: random, minOccurrences: 1, maxOccurrences: 2}
+    amountEur: {min: "5.00", max: "80.00", direction: income}

@@ -11,89 +11,47 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.Random;
+import java.util.Set;
 
 @Service
 public class DemoProfileService implements ApplicationRunner {
-    private static final int FEED_BATCH_DAYS = 7;
-    private static final int MAX_FEED_TRANSACTIONS = 20;
-    private static final String FAMILY_NAME = "Mustermann";
-    private static final String FAMILY_REFERENCE = "Familie " + FAMILY_NAME;
-    private static final String CITY_UTILITIES_PAYEE = "Stadtwerke Musterstadt";
-    private static final String STREAMING_PAYEE = "StreamZeit";
-    private static final String FITNESS_PAYEE = "Familien-Fitness";
-    private static final String GARDEN_PAYEE = "Gartenmarkt Grün";
-    private static final String VACATION_PAYEE = "Familienhotel Nordsee";
-    private static final String CATEGORY_SALARY = "Gehalt";
-    private static final String LABEL_FAMILY = "Familie";
-    private static final String LABEL_RECURRING = "Wiederkehrend";
-    private static final String LABEL_VACATION = "Urlaub";
-    private static final String LABEL_GARDEN = "Garten";
-    private static final HistoricalPattern GARDEN_TRANSACTION = new HistoricalPattern(
-            GARDEN_PAYEE, "Gartenbedarf " + FAMILY_REFERENCE, "-74.60", "Haushalt", LABEL_GARDEN, LABEL_FAMILY);
-    private static final HistoricalPattern VACATION_TRANSACTION = new HistoricalPattern(
-            VACATION_PAYEE, "Sommerurlaub " + FAMILY_REFERENCE, "-428.00", "Reisen", LABEL_VACATION, "Kinder");
-    private static final HistoricalPattern GIRO_TRANSFER = new HistoricalPattern(
-            "Dauerauftrag Sparkonto", "Sparrate " + FAMILY_REFERENCE, "-250.00", "Sparen", LABEL_RECURRING,
-            LABEL_FAMILY);
-    private static final HistoricalPattern SAVINGS_TRANSFER = new HistoricalPattern(
-            "Familien-Girokonto", "Sparrate " + FAMILY_REFERENCE, "250.00", "Sparen", LABEL_RECURRING,
-            LABEL_FAMILY);
-    private static final HistoricalPattern SAVINGS_INTEREST = new HistoricalPattern(
-            "Musterbank", "Sparzinsen " + FAMILY_REFERENCE, "4.82", "Sonstige Einnahmen", LABEL_FAMILY, null);
-    private static final List<FeedPattern> FEED_PATTERNS = List.of(
-            new FeedPattern("BioMarkt Sonnenschein", "Einkauf " + FAMILY_REFERENCE, "-42.80"),
-            new FeedPattern(CITY_UTILITIES_PAYEE, "Abschlag Strom " + FAMILY_REFERENCE, "-89.00"),
-            new FeedPattern(STREAMING_PAYEE, "Monatsabo " + FAMILY_REFERENCE, "-12.99"),
-            new FeedPattern(FITNESS_PAYEE, "Mitgliedschaft " + FAMILY_REFERENCE, "-34.90"),
-            new FeedPattern(GARDEN_PAYEE, "Gartenbedarf " + FAMILY_REFERENCE, "-28.50"),
-            new FeedPattern("Bäckerei Krume", "Wochenende " + FAMILY_REFERENCE, "-14.20"),
-            new FeedPattern("Drogerie Glück", "Haushalt und Kinder " + FAMILY_REFERENCE, "-21.60"),
-            new FeedPattern(VACATION_PAYEE, "Urlaub " + FAMILY_REFERENCE, "-186.00")
-    );
-    private static final List<HistoricalPattern> MONTHLY_PATTERNS = List.of(
-            new HistoricalPattern("Mustertechnik GmbH", "Gehalt " + FAMILY_REFERENCE, "3250.00", CATEGORY_SALARY,
-                    CATEGORY_SALARY, null),
-            new HistoricalPattern("Hausverwaltung Lindenhof", "Miete " + FAMILY_REFERENCE, "-1120.00", "Miete",
-                    LABEL_FAMILY, null),
-            new HistoricalPattern(CITY_UTILITIES_PAYEE, "Abschlag Strom und Wasser", "-138.00", "Nebenkosten",
-                    LABEL_RECURRING, null),
-            new HistoricalPattern(STREAMING_PAYEE, "Monatsabo " + FAMILY_REFERENCE, "-12.99", "Abos",
-                    LABEL_RECURRING, null),
-            new HistoricalPattern("Mobilfunk Nord", "Familientarif", "-39.95", "Abos", LABEL_RECURRING, null),
-            new HistoricalPattern(FITNESS_PAYEE, "Mitgliedschaft " + FAMILY_REFERENCE, "-34.90", "Fitness",
-                    LABEL_RECURRING, null),
-            new HistoricalPattern("BioMarkt Sonnenschein", "Wocheneinkauf " + FAMILY_REFERENCE, "-96.40",
-                    "Lebensmittel", LABEL_FAMILY, null),
-            new HistoricalPattern("Bäckerei Krume", "Brot und Brötchen", "-16.80", "Lebensmittel",
-                    LABEL_FAMILY, null)
-    );
-
     private final PersistenceService persistence;
     private final boolean demoMode;
     private final Clock clock;
+    private final DemoSeedConfig seedConfig;
+    private final String familyReference;
 
     @Autowired
     public DemoProfileService(PersistenceService persistence,
                              @Value("${fintrax.demo:false}") boolean demoMode) {
-        this(persistence, demoMode, Clock.systemDefaultZone());
+        this(persistence, demoMode, Clock.systemDefaultZone(), DemoSeedConfig.load());
     }
 
     DemoProfileService(PersistenceService persistence, boolean demoMode, Clock clock) {
+        this(persistence, demoMode, clock, DemoSeedConfig.load());
+    }
+
+    DemoProfileService(PersistenceService persistence, boolean demoMode, Clock clock,
+                       DemoSeedConfig seedConfig) {
         this.persistence = persistence;
         this.demoMode = demoMode;
         this.clock = clock;
+        this.seedConfig = seedConfig;
+        this.familyReference = "Familie " + seedConfig.getFamilyName();
     }
 
     @Override
@@ -113,16 +71,23 @@ public class DemoProfileService implements ApplicationRunner {
         DataRoot root = persistence.root();
         DemoProfileState state = root.getDemoProfileState();
         if (state.isInitialized() && !state.isReseedPending()) {
+            restoreMissingAccounts(root);
+            persistence.save(root.getBanks());
+            persistence.save(root.getAccounts());
             return;
         }
         if (!state.isReseedPending() && hasExistingProfileData(root)) {
             state.setInitialized(true);
             persistence.save(root);
+            persistence.save(root.getBanks());
+            persistence.save(root.getAccounts());
             return;
         }
 
         seedProfile(root, state);
         persistence.save(root);
+        persistence.save(root.getBanks());
+        persistence.save(root.getAccounts());
     }
 
     public FeedBatch nextBatch(BankAccount account, LocalDateTime syncTime) {
@@ -151,30 +116,54 @@ public class DemoProfileService implements ApplicationRunner {
         Map<Long, LocalDate> pendingEnds = persistence.root().getDemoProfileState().getPendingFeedBatchEnds();
         LocalDate endDate = pendingEnds.get(account.getId());
         if (endDate == null) {
-            endDate = startDate.plusDays(FEED_BATCH_DAYS - 1L);
+            endDate = startDate.plusDays(seedConfig.getSyncFeed().getBatchDays() - 1L);
             if (endDate.isAfter(today)) {
                 endDate = today;
             }
             pendingEnds.put(account.getId(), endDate);
             try {
-                persistence.save(persistence.root().getDemoProfileState());
+                persistence.save(persistence.root());
             } catch (RuntimeException exception) {
                 pendingEnds.remove(account.getId());
                 throw exception;
             }
         }
+        LocalDate batchEndDate = endDate;
 
-        long daysInBatch = ChronoUnit.DAYS.between(startDate, endDate) + 1;
         int seed = Objects.hash(account.getId(), startDate, endDate);
-        int transactionCount = 1 + Math.floorMod(seed, MAX_FEED_TRANSACTIONS);
+        DemoSeedConfig.FeedConfig feedConfig = seedConfig.getSyncFeed();
+        int transactionRange = feedConfig.getMaxTransactions() - feedConfig.getMinTransactions() + 1;
+        int transactionCount = feedConfig.getMinTransactions() + Math.floorMod(seed, transactionRange);
+        List<DemoSeedConfig.TransactionConfig> accountTransactions = seedConfig.getTransactions().stream()
+                .filter(pattern -> account.getId().equals(accountIdFor(pattern.getAccount())))
+                .filter(pattern -> !dateOptions(startDate, batchEndDate, pattern.getSchedule()).isEmpty())
+                .toList();
+        if (accountTransactions.isEmpty()) {
+            throw new IllegalStateException("No demo transactions configured for account " + account.getId());
+        }
+        List<DemoSeedConfig.TransactionConfig> ruleMatchingTemplates = accountTransactions.stream()
+                .filter(this::matchesSeededRule)
+                .toList();
         List<Transaction> transactions = new ArrayList<>(transactionCount);
+        Random random = new Random(seed);
         for (int index = 0; index < transactionCount; index++) {
-            int patternIndex = Math.floorMod(seed + index * 31, FEED_PATTERNS.size());
-            FeedPattern pattern = FEED_PATTERNS.get(patternIndex);
-            LocalDate bookingDate = startDate.plusDays(index % daysInBatch);
-            transactions.add(createFeedTransaction(account, pattern, bookingDate, syncTime, index, seed));
+            List<DemoSeedConfig.TransactionConfig> candidates = index == 0 && !ruleMatchingTemplates.isEmpty()
+                    ? ruleMatchingTemplates : accountTransactions;
+            DemoSeedConfig.TransactionConfig pattern = candidates.get(random.nextInt(candidates.size()));
+            List<LocalDate> dates = dateOptions(startDate, endDate, pattern.getSchedule());
+            LocalDate bookingDate = dates.get(random.nextInt(dates.size()));
+            String checksum = "demo-feed-" + account.getId() + "-" + bookingDate + "-" + seed + "-" + index;
+            transactions.add(createTransaction(pattern, account, bookingDate, syncTime, null, checksum, false,
+                    Map.of(), Map.of(), new Random(Objects.hash(seed, pattern.getId(), index))));
         }
         return new FeedBatch(startDate, endDate, endDate, transactions);
+    }
+
+    private boolean matchesSeededRule(DemoSeedConfig.TransactionConfig template) {
+        return seedConfig.getRules().stream().anyMatch(rule -> template.getPayees().stream()
+                .anyMatch(payee -> rule.getPayeeContains().stream()
+                        .anyMatch(pattern -> payee.toLowerCase(Locale.ROOT)
+                                .contains(pattern.toLowerCase(Locale.ROOT)))));
     }
 
     public void completeBatch(Long accountId, LocalDate endDate) {
@@ -190,7 +179,7 @@ public class DemoProfileService implements ApplicationRunner {
         state.getFeedCursors().put(accountId, endDate);
         state.getPendingFeedBatchEnds().remove(accountId);
         try {
-            persistence.save(state);
+            persistence.save(persistence.root());
         } catch (RuntimeException exception) {
             if (previousCursor == null) {
                 state.getFeedCursors().remove(accountId);
@@ -213,10 +202,65 @@ public class DemoProfileService implements ApplicationRunner {
             return;
         }
         state.setReseedPending(true);
-        persistence.save(state);
+        persistence.save(persistence.root());
+    }
+
+    private void restoreMissingAccounts(DataRoot root) {
+        Set<Long> existingAccountIds = root.getAccounts().stream()
+                .map(BankAccount::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        Set<Long> referencedAccountIds = root.getTransactions().stream()
+                .map(Transaction::getAccountId)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        List<DemoSeedConfig.AccountConfig> missingAccounts = seedConfig.getAccounts().stream()
+                .filter(config -> !existingAccountIds.contains(config.getId()))
+                .filter(config -> referencedAccountIds.contains(config.getId()))
+                .toList();
+        if (missingAccounts.isEmpty()) {
+            return;
+        }
+
+        DemoSeedConfig.BankConfig bankConfig = seedConfig.getBank();
+        Bank bank = root.getBanks().stream()
+                .filter(existing -> existing.getId().equals(bankConfig.getId()))
+                .findFirst()
+                .orElseGet(() -> {
+                    LocalDateTime now = LocalDateTime.now(clock);
+                    Bank restoredBank = Bank.builder()
+                            .id(bankConfig.getId())
+                            .name(bankConfig.getName())
+                            .blz(bankConfig.getBlz())
+                            .bic(bankConfig.getBic())
+                            .comment(bankConfig.getComment())
+                            .createdAt(now)
+                            .updatedAt(now)
+                            .build();
+                    root.getBanks().add(restoredBank);
+                    return restoredBank;
+                });
+        LocalDate today = LocalDate.now(clock);
+        LocalDateTime restoredAt = LocalDateTime.now(clock);
+        for (DemoSeedConfig.AccountConfig config : missingAccounts) {
+            root.getAccounts().add(BankAccount.builder()
+                    .id(config.getId())
+                    .bankId(bank.getId())
+                    .iban(config.getIban())
+                    .accountName(config.getName())
+                    .accountHolder(familyReference)
+                    .accountType(AccountType.valueOf(config.getType()))
+                    .currency(config.getCurrency())
+                    .balance(new BigDecimal(config.getBalanceEur()))
+                    .balanceDate(atLastMonthEnd(today))
+                    .comment(config.getComment())
+                    .createdAt(restoredAt)
+                    .updatedAt(restoredAt)
+                    .build());
+        }
     }
 
     private void seedProfile(DataRoot root, DemoProfileState state) {
+        validateSeedReferences();
         LocalDate today = LocalDate.now(clock);
         LocalDate firstMonth = today.withDayOfMonth(1).minusMonths(24);
         LocalDate lastMonth = today.withDayOfMonth(1).minusMonths(1);
@@ -231,74 +275,59 @@ public class DemoProfileService implements ApplicationRunner {
         root.getSyncLogs().clear();
         root.getActivityLogs().clear();
 
+        DemoSeedConfig.BankConfig bankConfig = seedConfig.getBank();
         Bank bank = Bank.builder()
-                .id(1L)
-                .name("Musterbank")
-                .blz("12345678")
-                .bic("DEMOXXXXXXX")
-                .comment("Fiktives Demo-Institut; keine Online-Verbindung")
+                .id(bankConfig.getId())
+                .name(bankConfig.getName())
+                .blz(bankConfig.getBlz())
+                .bic(bankConfig.getBic())
+                .comment(bankConfig.getComment())
                 .createdAt(seededAt)
                 .updatedAt(seededAt)
                 .build();
         root.getBanks().add(bank);
 
-        BankAccount giro = BankAccount.builder()
-                .id(1L)
-                .bankId(bank.getId())
-                .iban("DE00123456780000000001")
-                .accountName("Familien-Girokonto")
-                .accountHolder(FAMILY_REFERENCE)
-                .accountType(AccountType.GIRO)
-                .currency("EUR")
-                .balance(new BigDecimal("3265.47"))
-                .balanceDate(atLastMonthEnd(today))
-                .comment("Fiktive Familie mit Kindern im Alter von 4 und 10 Jahren")
-                .createdAt(seededAt)
-                .updatedAt(seededAt)
-                .build();
-        BankAccount savings = BankAccount.builder()
-                .id(2L)
-                .bankId(bank.getId())
-                .iban("DE00123456780000000002")
-                .accountName("Familien-Sparkonto")
-                .accountHolder(FAMILY_REFERENCE)
-                .accountType(AccountType.SAVINGS)
-                .currency("EUR")
-                .balance(new BigDecimal("12480.00"))
-                .balanceDate(atLastMonthEnd(today))
-                .comment("Fiktives Sparkonto für die Familie")
-                .createdAt(seededAt)
-                .updatedAt(seededAt)
-                .build();
-        root.getAccounts().addAll(List.of(giro, savings));
+        Map<String, BankAccount> accounts = new HashMap<>();
+        for (DemoSeedConfig.AccountConfig accountConfig : seedConfig.getAccounts()) {
+            BankAccount account = BankAccount.builder()
+                    .id(accountConfig.getId())
+                    .bankId(bank.getId())
+                    .iban(accountConfig.getIban())
+                    .accountName(accountConfig.getName())
+                    .accountHolder(familyReference)
+                    .accountType(AccountType.valueOf(accountConfig.getType()))
+                    .currency(accountConfig.getCurrency())
+                    .balance(new BigDecimal(accountConfig.getBalanceEur()))
+                    .balanceDate(atLastMonthEnd(today))
+                    .comment(accountConfig.getComment())
+                    .createdAt(seededAt)
+                    .updatedAt(seededAt)
+                    .build();
+            root.getAccounts().add(account);
+            accounts.put(accountConfig.getKey(), account);
+        }
 
         new CategorySeeder().seed(root);
-        Map<String, Category> categories = root.getCategories().stream()
-                .collect(Collectors.toMap(Category::getName, Function.identity()));
+        Map<String, Category> categories = categoriesByPath(root);
         Map<String, Label> labels = seedLabels(root, seededAt);
         seedRules(root, categories, labels, seededAt);
-        seedTransactions(root, giro, savings, categories, labels, firstMonth, lastMonth);
+        seedTransactions(root, accounts, categories, labels, firstMonth, lastMonth);
 
         state.getFeedCursors().clear();
         state.getPendingFeedBatchEnds().clear();
-        state.getFeedCursors().put(giro.getId(), lastMonth.withDayOfMonth(lastMonth.lengthOfMonth()));
-        state.getFeedCursors().put(savings.getId(), lastMonth.withDayOfMonth(lastMonth.lengthOfMonth()));
+        accounts.values().forEach(account -> state.getFeedCursors().put(account.getId(),
+                lastMonth.withDayOfMonth(lastMonth.lengthOfMonth())));
         state.setReseedPending(false);
         state.setInitialized(true);
     }
 
     private Map<String, Label> seedLabels(DataRoot root, LocalDateTime createdAt) {
         Map<String, Label> labels = new HashMap<>();
-        List.of(
-                label(1L, LABEL_FAMILY, "#4385F5", createdAt),
-                label(2L, LABEL_RECURRING, "#8E63CE", createdAt),
-                label(3L, LABEL_VACATION, "#22A06B", createdAt),
-                label(4L, LABEL_GARDEN, "#73A942", createdAt),
-                label(5L, "Kinder", "#E3A008", createdAt)
-        ).forEach(label -> {
+        for (DemoSeedConfig.LabelConfig labelConfig : seedConfig.getLabels()) {
+            Label label = label(labelConfig.getId(), labelConfig.getName(), labelConfig.getColor(), createdAt);
             root.getLabels().add(label);
             labels.put(label.getName(), label);
-        });
+        }
         return labels;
     }
 
@@ -308,114 +337,102 @@ public class DemoProfileService implements ApplicationRunner {
 
     private void seedRules(DataRoot root, Map<String, Category> categories,
                            Map<String, Label> labels, LocalDateTime now) {
-        addRule(root, 1L, "Gehalt " + FAMILY_REFERENCE, "Mustertechnik GmbH", categories.get(CATEGORY_SALARY),
-                labels.get(LABEL_RECURRING), now);
-        addRule(root, 2L, "Stadtwerke", CITY_UTILITIES_PAYEE, categories.get("Nebenkosten"),
-                labels.get(LABEL_RECURRING), now);
-        addRule(root, 3L, "Fitnessstudio", FITNESS_PAYEE, categories.get("Fitness"),
-                labels.get(LABEL_RECURRING), now);
-        addRule(root, 4L, "Gartenbedarf", GARDEN_PAYEE, categories.get("Haushalt"),
-                labels.get(LABEL_GARDEN), now);
-        addRule(root, 5L, "Familienreisen", VACATION_PAYEE, categories.get("Reisen"),
-                labels.get(LABEL_VACATION), now);
-        addRule(root, 6L, "Streaming-Abos", STREAMING_PAYEE, categories.get("Abos"),
-                labels.get(LABEL_RECURRING), now);
+        for (DemoSeedConfig.RuleConfig ruleConfig : seedConfig.getRules()) {
+            Long id = ruleConfig.getId();
+            Category category = requireCategory(categories, ruleConfig.getCategory());
+            Label label = requireLabel(labels, ruleConfig.getLabel());
+            List<RuleCondition> conditions = ruleConfig.getPayeeContains().stream()
+                    .map(pattern -> RuleCondition.builder()
+                            .matchField(MatchField.PAYEE_OR_PURPOSE)
+                            .operator(Operator.CONTAINS)
+                            .value(pattern)
+                            .build())
+                    .toList();
+            Rule rule = Rule.builder()
+                    .id(id)
+                    .name(familyText(ruleConfig.getName()))
+                    .priority(id.intValue())
+                    .enabled(true)
+                    .matchMode(conditions.size() > 1 ? RuleMatchMode.ANY : RuleMatchMode.ALL)
+                    .conditions(new ArrayList<>(conditions))
+                    .actions(new ArrayList<>(List.of(
+                            RuleAction.builder().actionType(ActionType.ASSIGN_CATEGORY)
+                                    .categoryId(category.getId()).build(),
+                            RuleAction.builder().actionType(ActionType.ADD_LABEL)
+                                    .labelId(label.getId()).build())))
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build();
+            rule.getConditions().forEach(condition -> condition.setRuleId(id));
+            rule.getActions().forEach(action -> action.setRuleId(id));
+            root.getRules().add(rule);
+        }
     }
 
-    private void addRule(DataRoot root, Long id, String name, String pattern,
-                         Category category, Label label, LocalDateTime now) {
-        Rule rule = Rule.builder()
-                .id(id)
-                .name(name)
-                .priority(id.intValue())
-                .enabled(true)
-                .matchMode(RuleMatchMode.ALL)
-                .conditions(new ArrayList<>(List.of(RuleCondition.builder()
-                        .matchField(MatchField.PAYEE_OR_PURPOSE)
-                        .operator(Operator.CONTAINS)
-                        .value(pattern)
-                        .build())))
-                .actions(new ArrayList<>(List.of(
-                        RuleAction.builder().actionType(ActionType.ASSIGN_CATEGORY)
-                                .categoryId(category.getId()).build(),
-                        RuleAction.builder().actionType(ActionType.ADD_LABEL)
-                                .labelId(label.getId()).build())))
-                .createdAt(now)
-                .updatedAt(now)
-                .build();
-        rule.getConditions().forEach(condition -> condition.setRuleId(id));
-        rule.getActions().forEach(action -> action.setRuleId(id));
-        root.getRules().add(rule);
-    }
-
-    private void seedTransactions(DataRoot root, BankAccount giro, BankAccount savings,
+    private void seedTransactions(DataRoot root, Map<String, BankAccount> accounts,
                                   Map<String, Category> categories, Map<String, Label> labels,
                                   LocalDate firstMonth, LocalDate lastMonth) {
         long transactionId = 1;
         LocalDate month = firstMonth;
         while (!month.isAfter(lastMonth)) {
-            int dayLimit = month.lengthOfMonth();
-            for (int patternIndex = 0; patternIndex < MONTHLY_PATTERNS.size(); patternIndex++) {
-                HistoricalPattern pattern = MONTHLY_PATTERNS.get(patternIndex);
-                int preferredDay = switch (patternIndex) {
-                    case 0 -> 28;
-                    case 1 -> 2;
-                    case 2 -> 5;
-                    case 3 -> 8;
-                    case 4 -> 10;
-                    case 5 -> 12;
-                    case 6 -> 16;
-                    default -> 20;
-                };
-                LocalDate bookingDate = month.withDayOfMonth(Math.min(preferredDay, dayLimit));
-                root.getTransactions().add(historicalTransaction(transactionId++, giro, pattern,
-                        bookingDate, categories, labels));
-            }
-
-            if (month.getMonthValue() % 3 == 0) {
-                LocalDate gardenDate = month.withDayOfMonth(Math.min(18, dayLimit));
-                root.getTransactions().add(historicalTransaction(transactionId++, giro, GARDEN_TRANSACTION,
-                        gardenDate, categories, labels));
-            }
-            if (month.getMonthValue() == 7 || month.getMonthValue() == 8) {
-                LocalDate vacationDate = month.withDayOfMonth(Math.min(22, dayLimit));
-                root.getTransactions().add(historicalTransaction(transactionId++, giro, VACATION_TRANSACTION,
-                        vacationDate, categories, labels));
-            }
-
-            LocalDate transferDate = month.withDayOfMonth(Math.min(27, dayLimit));
-            root.getTransactions().add(historicalTransaction(transactionId++, giro, GIRO_TRANSFER,
-                    transferDate, categories, labels));
-            root.getTransactions().add(historicalTransaction(transactionId++, savings, SAVINGS_TRANSFER,
-                    transferDate, categories, labels));
-            if (month.getMonthValue() % 3 == 0) {
-                LocalDate interestDate = month.withDayOfMonth(Math.min(30, dayLimit));
-                root.getTransactions().add(historicalTransaction(transactionId++, savings, SAVINGS_INTEREST,
-                        interestDate, categories, labels));
+            long monthOffset = ChronoUnit.MONTHS.between(firstMonth, month);
+            for (DemoSeedConfig.TransactionConfig template : seedConfig.getTransactions()) {
+                DemoSeedConfig.ScheduleConfig schedule = template.getSchedule();
+                if (monthOffset % schedule.intervalMonths() != 0) {
+                    continue;
+                }
+                BankAccount account = accounts.get(template.getAccount());
+                String randomKey = template.getPairedGroup() == null
+                        ? template.getId() : template.getPairedGroup();
+                Random random = new Random(Objects.hash(randomKey, month, "history"));
+                int occurrenceRange = schedule.getMaxOccurrences() - schedule.getMinOccurrences() + 1;
+                int occurrences = schedule.getMinOccurrences() + random.nextInt(occurrenceRange);
+                List<LocalDate> dates = dateOptions(month, month.withDayOfMonth(month.lengthOfMonth()), schedule);
+                Collections.shuffle(dates, random);
+                for (int occurrence = 0; occurrence < occurrences; occurrence++) {
+                    LocalDate bookingDate = dates.get(occurrence);
+                    String checksum = "demo-seed-" + transactionId;
+                    LocalDateTime timestamp = bookingDate.atTime(LocalTime.NOON);
+                    root.getTransactions().add(createTransaction(template, account, bookingDate, timestamp,
+                            transactionId, checksum, true, categories, labels, random));
+                    transactionId++;
+                }
             }
             month = month.plusMonths(1);
         }
     }
 
-    private Transaction historicalTransaction(long id, BankAccount account, HistoricalPattern pattern,
-                                              LocalDate date, Map<String, Category> categories,
-                                              Map<String, Label> labels) {
+    private Transaction createTransaction(DemoSeedConfig.TransactionConfig template, BankAccount account,
+                                          LocalDate bookingDate, LocalDateTime timestamp, Long id, String checksum,
+                                          boolean assignDemoData, Map<String, Category> categories,
+                                          Map<String, Label> labels, Random random) {
+        DemoSeedConfig.AmountConfig amountConfig = template.getAmountEur();
+        long minimumCents = new BigDecimal(amountConfig.getMin()).movePointRight(2).longValueExact();
+        long maximumCents = new BigDecimal(amountConfig.getMax()).movePointRight(2).longValueExact();
+        BigDecimal amount = BigDecimal.valueOf(random.nextLong(minimumCents, maximumCents + 1), 2);
+        if ("expense".equals(amountConfig.getDirection())) {
+            amount = amount.negate();
+        }
         HashSet<Long> labelIds = new HashSet<>();
-        addLabelId(labelIds, labels.get(pattern.firstLabel()));
-        addLabelId(labelIds, labels.get(pattern.secondLabel()));
-        LocalDateTime timestamp = date.atTime(LocalTime.NOON);
+        if (assignDemoData) {
+            for (String labelName : template.getLabels()) {
+                labelIds.add(requireLabel(labels, labelName).getId());
+            }
+        }
+        String payee = choose(template.getPayees(), random);
+        String purpose = familyText(choose(template.getPurposes(), random));
         return Transaction.builder()
                 .id(id)
                 .accountId(account.getId())
-                .originalPayee(pattern.payee())
-                .payeeDisplay(pattern.payee())
-                .purpose(pattern.purpose())
-                .amount(new BigDecimal(pattern.amount()))
-                .bookingDate(date)
-                .valueDate(date)
-                .transactionType(new BigDecimal(pattern.amount()).signum() < 0 ? "DEBIT" : "CREDIT")
-                .checksum("demo-seed-" + id)
-                .categoryId(categories.get(pattern.category()).getId())
+                .originalPayee(payee)
+                .payeeDisplay(payee)
+                .purpose(purpose)
+                .amount(amount)
+                .bookingDate(bookingDate)
+                .valueDate(bookingDate)
+                .transactionType(amount.signum() < 0 ? "DEBIT" : "CREDIT")
+                .checksum(checksum)
+                .categoryId(assignDemoData ? requireCategory(categories, template.getCategory()).getId() : null)
                 .labelIds(labelIds)
                 .booked(true)
                 .createdAt(timestamp)
@@ -423,31 +440,80 @@ public class DemoProfileService implements ApplicationRunner {
                 .build();
     }
 
-    private void addLabelId(HashSet<Long> labelIds, Label label) {
-        if (label != null) {
-            labelIds.add(label.getId());
+    private String choose(List<String> values, Random random) {
+        return values.get(random.nextInt(values.size()));
+    }
+
+    private List<LocalDate> dateOptions(LocalDate startDate, LocalDate endDate,
+                                        DemoSeedConfig.ScheduleConfig schedule) {
+        List<LocalDate> dates = new ArrayList<>();
+        for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+            DayOfWeek day = date.getDayOfWeek();
+            if (!"weekend".equals(schedule.getDateRule())
+                    || day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) {
+                dates.add(date);
+            }
+        }
+        return dates;
+    }
+
+    private String familyText(String value) {
+        return value.replace("{family}", seedConfig.getFamilyName());
+    }
+
+    private Long accountIdFor(String key) {
+        return seedConfig.getAccounts().stream()
+                .filter(account -> account.getKey().equals(key))
+                .map(DemoSeedConfig.AccountConfig::getId)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Unknown demo account: " + key));
+    }
+
+    private Map<String, Category> categoriesByPath(DataRoot root) {
+        Map<String, Category> paths = new HashMap<>();
+        for (Category category : root.getCategories()) {
+            if (category.getParentId() == null) {
+                addCategoryPaths(category, category.getName(), root, paths);
+            }
+        }
+        return paths;
+    }
+
+    private void validateSeedReferences() {
+        DataRoot categoryRoot = new DataRoot();
+        new CategorySeeder().seed(categoryRoot);
+        Map<String, Category> categories = categoriesByPath(categoryRoot);
+        for (DemoSeedConfig.RuleConfig rule : seedConfig.getRules()) {
+            requireCategory(categories, rule.getCategory());
+        }
+        for (DemoSeedConfig.TransactionConfig transaction : seedConfig.getTransactions()) {
+            requireCategory(categories, transaction.getCategory());
         }
     }
 
-    private Transaction createFeedTransaction(BankAccount account, FeedPattern pattern,
-                                              LocalDate bookingDate, LocalDateTime syncTime,
-                                              int index, int batchSeed) {
-        String checksum = "demo-feed-" + account.getId() + "-" + bookingDate + "-" + batchSeed + "-" + index;
-        return Transaction.builder()
-                .accountId(account.getId())
-                .originalPayee(pattern.payee())
-                .payeeDisplay(pattern.payee())
-                .purpose(pattern.purpose())
-                .amount(new BigDecimal(pattern.amount()))
-                .bookingDate(bookingDate)
-                .valueDate(bookingDate)
-                .transactionType("DEBIT")
-                .checksum(checksum)
-                .labelIds(new HashSet<>())
-                .booked(true)
-                .createdAt(syncTime)
-                .updatedAt(syncTime)
-                .build();
+    private void addCategoryPaths(Category category, String path, DataRoot root, Map<String, Category> paths) {
+        paths.put(path, category);
+        for (Category child : root.getCategories()) {
+            if (category.getId().equals(child.getParentId())) {
+                addCategoryPaths(child, path + "/" + child.getName(), root, paths);
+            }
+        }
+    }
+
+    private Category requireCategory(Map<String, Category> categories, String path) {
+        Category category = categories.get(path);
+        if (category == null) {
+            throw new IllegalStateException("Unknown demo category path: " + path);
+        }
+        return category;
+    }
+
+    private Label requireLabel(Map<String, Label> labels, String name) {
+        Label label = labels.get(name);
+        if (label == null) {
+            throw new IllegalStateException("Unknown demo label: " + name);
+        }
+        return label;
     }
 
     private LocalDateTime atLastMonthEnd(LocalDate today) {
@@ -465,12 +531,5 @@ public class DemoProfileService implements ApplicationRunner {
         public FeedBatch {
             transactions = List.copyOf(transactions);
         }
-    }
-
-    private record HistoricalPattern(String payee, String purpose, String amount, String category,
-                                     String firstLabel, String secondLabel) {
-    }
-
-    private record FeedPattern(String payee, String purpose, String amount) {
     }
 }

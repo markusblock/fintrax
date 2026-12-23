@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
+import java.time.Duration;
 import java.time.LocalDate;
 
 import java.time.LocalDateTime;
@@ -99,12 +100,28 @@ class SyncServiceTest {
         BankAccount demoAccount = persistence.root().getAccounts().getFirst();
         SyncService demoSyncService = new SyncService(persistence, bankingProtocol, transactionService,
                 accountService, new ActivityLogger(persistence), null, demoProfile);
+        List<SyncProgress> demoProgress = new ArrayList<>();
+        List<Long> stageChangeNanos = new ArrayList<>();
 
-        SyncResult result = demoSyncService.syncAccount(demoAccount.getId(), null);
+        SyncResult result = demoSyncService.syncAccount(demoAccount.getId(), null, progress -> {
+            if (demoProgress.isEmpty() || demoProgress.getLast().stage() != progress.stage()) {
+                stageChangeNanos.add(System.nanoTime());
+            }
+            demoProgress.add(progress);
+        });
 
         assertEquals(SyncStatus.SUCCESS, result.syncLog().getStatus());
+        assertEquals(List.of(SyncStage.CONNECTION, SyncStage.AUTHENTICATION, SyncStage.DATA_RETRIEVAL,
+                        SyncStage.DATA_IMPORT, SyncStage.COMPLETE),
+                demoProgress.stream().map(SyncProgress::stage).distinct().toList());
+        for (int index = 1; index < stageChangeNanos.size(); index++) {
+            assertTrue(stageChangeNanos.get(index) - stageChangeNanos.get(index - 1)
+                    >= Duration.ofMillis(900).toNanos());
+        }
         assertTrue(result.syncLog().getNewCount() >= 1 && result.syncLog().getNewCount() <= 20);
         assertEquals(0, bankingProtocol.fetchCount);
+        assertFalse(ruleEngine.previewRulesForTransactions(result.newTransactionIds(), true)
+                .matchingTransactions().isEmpty());
         for (Long transactionId : result.newTransactionIds()) {
             Transaction imported = transactionService.getTransaction(transactionId).orElseThrow();
             assertNull(imported.getCategoryId());

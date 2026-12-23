@@ -24,6 +24,7 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
@@ -31,6 +32,8 @@ import java.util.regex.Pattern;
 @Slf4j
 @Service
 public class SyncService {
+    private static final long DEMO_SYNC_STAGE_DELAY_MILLIS = 1_000;
+    private static final long DEMO_SYNC_CANCELLATION_POLL_MILLIS = 100;
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
     private static final String ACTIVITY_DETAILS_MARKER = "\n[FINTRAX_SYNC_DETAILS]\n";
     private static final String DIAGNOSTIC_DETAILS_MARKER = "\n[FINTRAX_SYNC_DIAGNOSTICS]\n";
@@ -136,8 +139,15 @@ public class SyncService {
         DemoProfileService.FeedBatch demoBatch = null;
         try {
             throwIfCancelled(cancellationRequested);
+            if (demoMode) {
+                waitForDemoSyncStage(cancellationRequested);
+            }
             BankingSyncData syncData;
             if (demoMode) {
+                currentStage.set(SyncStage.AUTHENTICATION);
+                syncLog.setStage(currentStage.get());
+                reportProgress(progress, accountId, currentStage.get(), 0, 0, 0);
+                waitForDemoSyncStage(cancellationRequested);
                 demoBatch = demoProfileService.nextBatch(account, syncLog.getStartedAt());
                 currentStage.set(SyncStage.DATA_RETRIEVAL);
                 syncLog.setStage(currentStage.get());
@@ -156,6 +166,9 @@ public class SyncService {
             List<Transaction> fetchedTransactions = syncData.transactions();
             downloadedCount = fetchedTransactions.size();
             reportProgress(progress, accountId, SyncStage.DATA_RETRIEVAL, downloadedCount, 0, 0);
+            if (demoMode) {
+                waitForDemoSyncStage(cancellationRequested);
+            }
             validateFetchedTransactions(accountId, fetchedTransactions, currentStage, cancellationRequested);
 
             SyncDiagnostics fetchedDiagnostics = SyncDiagnostics.from(fetchedTransactions);
@@ -170,6 +183,9 @@ public class SyncService {
             syncLog.setStage(currentStage.get());
             importFetchedTransactions(accountId, syncData, importCounts, syncLog, currentStage,
                     progress, cancellationRequested);
+            if (demoMode) {
+                waitForDemoSyncStage(cancellationRequested);
+            }
             recordSuccessfulSync(accountId, syncLog, downloadedCount, importCounts, progress,
                     fetchedDiagnostics);
             if (demoBatch != null) {
@@ -388,6 +404,24 @@ public class SyncService {
     private void throwIfCancelled(BooleanSupplier cancellationRequested) {
         if (isCancellationRequested(cancellationRequested)) {
             throw new CancellationException("Bank sync cancelled");
+        }
+    }
+
+    private void waitForDemoSyncStage(BooleanSupplier cancellationRequested) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DEMO_SYNC_STAGE_DELAY_MILLIS);
+        while (true) {
+            throwIfCancelled(cancellationRequested);
+            long remainingNanos = deadline - System.nanoTime();
+            if (remainingNanos <= 0) {
+                return;
+            }
+            long pollNanos = TimeUnit.MILLISECONDS.toNanos(DEMO_SYNC_CANCELLATION_POLL_MILLIS);
+            try {
+                TimeUnit.NANOSECONDS.sleep(Math.min(remainingNanos, pollNanos));
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new CancellationException("Bank sync cancelled");
+            }
         }
     }
 

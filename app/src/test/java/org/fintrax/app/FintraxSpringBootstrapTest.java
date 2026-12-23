@@ -158,6 +158,38 @@ class FintraxSpringBootstrapTest {
         }
     }
 
+    @Test
+    void keepsDemoBankAccountsAfterRestart() {
+        String previousUserHome = System.getProperty("user.home");
+        System.setProperty("user.home", tempDir.toString());
+        try {
+            List<Long> accountIds;
+            try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(
+                    "--demo", "--spring.main.banner-mode=off")) {
+                PersistenceService persistence = context.getBean(PersistenceService.class);
+                accountIds = persistence.root().getAccounts().stream()
+                        .map(account -> account.getId()).toList();
+                context.getBean(SyncService.class).syncAccount(accountIds.getFirst(), null);
+                assertEquals(accountIds.size(), persistence.root().getAccounts().size());
+            }
+
+            try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(
+                    "--demo", "--spring.main.banner-mode=off")) {
+                PersistenceService persistence = context.getBean(PersistenceService.class);
+                assertEquals(accountIds, persistence.root().getAccounts().stream()
+                        .map(account -> account.getId()).toList());
+                assertTrue(persistence.root().getTransactions().stream()
+                        .anyMatch(transaction -> accountIds.contains(transaction.getAccountId())));
+            }
+        } finally {
+            if (previousUserHome == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", previousUserHome);
+            }
+        }
+    }
+
     private ConfigurableApplicationContext startContext() {
         return FintraxSpringBootstrap.start(
                 "--spring.main.banner-mode=off",

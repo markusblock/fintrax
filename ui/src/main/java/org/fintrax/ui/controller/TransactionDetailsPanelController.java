@@ -128,8 +128,10 @@ public class TransactionDetailsPanelController {
         splitPane.heightProperty().addListener((observable, oldHeight, newHeight) -> {
             if (detailVisible) Platform.runLater(this::sizeDetailPanelToContent);
         });
-        detailScrollPane.widthProperty().addListener((observable, oldWidth, newWidth) -> {
-            if (detailVisible) Platform.runLater(this::sizeDetailPanelToContent);
+        detailScrollPane.viewportBoundsProperty().addListener((observable, oldBounds, newBounds) -> {
+            if (detailVisible && oldBounds.getWidth() != newBounds.getWidth()) {
+                Platform.runLater(this::sizeDetailPanelToContent);
+            }
         });
         additionalInformationPane.expandedProperty().addListener((observable, oldExpanded, expanded) -> {
             if (detailVisible) Platform.runLater(this::sizeDetailPanelToContent);
