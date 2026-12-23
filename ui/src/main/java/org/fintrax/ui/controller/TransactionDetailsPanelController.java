@@ -46,7 +46,7 @@ public class TransactionDetailsPanelController {
     private static final String PENDING_STYLE_CLASS = "pending";
     private static final double TABLE_DIVIDER_WITH_DETAILS = 0.55;
     private static final double TABLE_DIVIDER_WITHOUT_DETAILS = 1.0;
-    private static final double MIN_TABLE_HEIGHT_WITH_DETAILS = 150;
+    private static final double MIN_TABLE_HEIGHT_WITH_DETAILS = 100;
     private static final double DETAIL_VIEWPORT_HEIGHT_BUFFER = 8;
 
     @FXML

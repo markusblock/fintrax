@@ -35,9 +35,6 @@ tasks.register<JavaExec>("accountImportPrototype") {
 }
 
 tasks.withType<Test> {
-    testLogging {
-        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-    }
     if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
         val testDockIcon = rootProject.file("ui/src/test/resources/icons/fintrax-test-256.png")
         jvmArgs("-Xdock:icon=${testDockIcon.absolutePath}")
