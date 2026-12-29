@@ -88,11 +88,15 @@ function Get-FintraxInstallation($entry) {
         }
 
         $installRoot = Split-Path $candidate
-        $runtime = Join-Path $installRoot 'runtime\bin\java.exe'
-        if (Test-Path -LiteralPath $runtime -PathType Leaf) {
+        $runtimeDirectory = Join-Path $installRoot 'runtime'
+        $runtimeRelease = Join-Path $runtimeDirectory 'release'
+        $runtimeLibrary = Join-Path $runtimeDirectory 'bin\server\jvm.dll'
+        if ((Test-Path -LiteralPath $runtimeRelease -PathType Leaf) -and
+            (Test-Path -LiteralPath $runtimeLibrary -PathType Leaf)) {
             return [pscustomobject]@{
                 Launcher = $candidate
-                Runtime = $runtime
+                RuntimeDirectory = $runtimeDirectory
+                RuntimeRelease = $runtimeRelease
             }
         }
         Write-Host "Ignoring launcher without bundled runtime: $candidate"
@@ -164,12 +168,12 @@ if ($PreviousPackage -and $null -ne (Get-FintraxUninstallEntry '0.0.0')) {
 }
 $installation = Get-FintraxInstallation $entry
 $launcher = $installation.Launcher
-$runtime = $installation.Runtime
-$runtimeVersion = & $runtime -version 2>&1 | Out-String
-if ($runtimeVersion -notmatch 'version "21(?:\.|")') {
-    throw "Expected bundled Java 21, got: $runtimeVersion"
+$runtimeDirectory = $installation.RuntimeDirectory
+$runtimeMetadata = Get-Content -LiteralPath $installation.RuntimeRelease -Raw
+if ($runtimeMetadata -notmatch 'JAVA_VERSION="21(?:\.|"') {
+    throw "Expected bundled Java 21, got: $runtimeMetadata"
 }
-Write-Output "Using bundled Java runtime: $runtime"
+Write-Output "Using bundled Java runtime: $runtimeDirectory"
 Start-FintraxSmoke $launcher
 Assert-ExistingData
 
@@ -181,8 +185,8 @@ if ($null -ne (Get-FintraxUninstallEntry)) {
 if (Test-Path -LiteralPath $launcher) {
     throw "Fintrax launcher remained after uninstall: $launcher"
 }
-if (Test-Path -LiteralPath $runtime) {
-    throw "Bundled Java runtime remained after uninstall: $runtime"
+if (Test-Path -LiteralPath $runtimeDirectory) {
+    throw "Bundled Java runtime remained after uninstall: $runtimeDirectory"
 }
 Write-Output 'Windows x64 EXE install/upgrade/launch/uninstall smoke check passed'
 } finally {
