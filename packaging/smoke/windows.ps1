@@ -66,23 +66,33 @@ function Get-FintraxUninstallEntry {
     return $null
 }
 
-function Get-FintraxLauncher($entry) {
+function Get-FintraxInstallation($entry) {
+    $candidates = @()
     if ($entry.InstallLocation) {
-        $candidate = Join-Path $entry.InstallLocation 'Fintrax.exe'
-        if (Test-Path $candidate) {
-            return $candidate
-        }
+        $candidates += (Join-Path $entry.InstallLocation 'Fintrax.exe')
     }
-    $candidates = @(
+    $candidates += @(
         (Join-Path $env:LOCALAPPDATA 'Fintrax\Fintrax.exe'),
         (Join-Path $env:LOCALAPPDATA 'Programs\Fintrax\Fintrax.exe')
     )
     foreach ($candidate in $candidates) {
-        if (Test-Path $candidate) {
-            return $candidate
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            continue
         }
+
+        $runtime = Get-ChildItem -LiteralPath (Split-Path $candidate) -Filter java.exe -File -Recurse `
+            -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '[\\/]+runtime[\\/]+bin[\\/]+java\.exe$' } |
+            Select-Object -First 1
+        if ($null -ne $runtime) {
+            return [pscustomobject]@{
+                Launcher = $candidate
+                Runtime = $runtime.FullName
+            }
+        }
+        Write-Host "Ignoring launcher without bundled runtime: $candidate"
     }
-    throw 'Installed Fintrax launcher was not found.'
+    throw 'Installed Fintrax launcher with bundled runtime was not found.'
 }
 
 function Uninstall-Fintrax($entry) {
@@ -140,11 +150,14 @@ $entry = Get-FintraxUninstallEntry
 if ($null -eq $entry) {
     throw 'Fintrax uninstall registry entry was not found.'
 }
-$launcher = Get-FintraxLauncher $entry
-$runtime = Join-Path (Split-Path $launcher) 'runtime\bin\java.exe'
-if (-not (Test-Path $runtime)) {
-    throw "Bundled Java runtime was not found at $runtime."
+$installation = Get-FintraxInstallation $entry
+$launcher = $installation.Launcher
+$runtime = $installation.Runtime
+$runtimeVersion = & $runtime -version 2>&1 | Out-String
+if ($runtimeVersion -notmatch 'version "21(?:\.|")') {
+    throw "Expected bundled Java 21, got: $runtimeVersion"
 }
+Write-Output "Using bundled Java runtime: $runtime"
 Start-FintraxSmoke $launcher
 Assert-ExistingData
 
