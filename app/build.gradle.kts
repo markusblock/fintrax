@@ -110,6 +110,7 @@ fun registerJpackageTask(taskName: String, target: String, packageType: String) 
                 "--input", distributionLib.absolutePath,
                 "--main-jar", mainJar,
                 "--main-class", "org.fintrax.app.FintraxApplication",
+                "--add-modules", "jdk.crypto.ec,jdk.localedata",
                 "--icon", icon.absolutePath,
                 "--dest", outputDirectory.get().asFile.absolutePath,
             )

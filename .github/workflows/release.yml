@@ -1,0 +1,221 @@
+name: Release
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            runner: windows-latest
+            task: packageWindowsInstaller
+          - target: macos-x64
+            runner: macos-26-intel
+            task: packageMacX64Dmg
+          - target: macos-arm64
+            runner: macos-26
+            task: packageMacArm64Dmg
+          - target: linux-x64
+            runner: ubuntu-24.04
+            task: packageLinuxAppImage
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Derive version from tag
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"
+            if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "Expected semantic version tag vMAJOR.MINOR.PATCH, got: $tag" >&2
+              exit 1
+            fi
+            version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
+          else
+            version="$(sed -n 's/^version=//p' gradle.properties | sed 's/-SNAPSHOT$//')"
+            if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "PR smoke builds require a semantic version in gradle.properties, got: $version" >&2
+              exit 1
+            fi
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install Linux AppImage smoke-test dependencies
+        if: matrix.target == 'linux-x64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse2 xvfb
+
+      - name: Build target package
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        shell: bash
+        run: ./gradlew ":app:${{ matrix.task }}" "-Pversion=$VERSION"
+
+      - name: Stage release asset
+        id: stage
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ steps.version.outputs.value }}
+        shell: bash
+        run: |
+          mkdir -p release-assets smoke-packages
+          package_version="$VERSION"
+          if [[ "$TARGET" == macos-* && "$VERSION" =~ ^0\.([0-9]+)\.([0-9]+)$ ]]; then
+            package_version="1.${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          fi
+
+          case "$TARGET" in
+            windows-x64)
+              source="app/build/packages/windows-x64/Fintrax-$VERSION.exe"
+              asset="fintrax-$VERSION-windows-x64.exe"
+              ;;
+            macos-x64|macos-arm64)
+              source="app/build/packages/$TARGET/Fintrax-$package_version.dmg"
+              asset="fintrax-$VERSION-$TARGET.dmg"
+              ;;
+            linux-x64)
+              source="app/build/packages/linux-x64/fintrax-$VERSION-linux-x64.AppImage"
+              asset="fintrax-$VERSION-linux-x64.AppImage"
+              ;;
+          esac
+          test -f "$source"
+          cp "$source" "release-assets/$asset"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+
+      - name: Build previous-version package for upgrade smoke test
+        if: steps.version.outputs.value != '0.0.0'
+        shell: bash
+        run: ./gradlew ":app:${{ matrix.task }}" -Pversion=0.0.0
+
+      - name: Stage previous-version package
+        if: steps.version.outputs.value != '0.0.0'
+        env:
+          TARGET: ${{ matrix.target }}
+        shell: bash
+        run: |
+          case "$TARGET" in
+            windows-x64)
+              source="app/build/packages/windows-x64/Fintrax-0.0.0.exe"
+              ;;
+            macos-x64|macos-arm64)
+              source="app/build/packages/$TARGET/Fintrax-1.0.0.dmg"
+              ;;
+            linux-x64)
+              source="app/build/packages/linux-x64/fintrax-0.0.0-linux-x64.AppImage"
+              ;;
+          esac
+          test -f "$source"
+          cp "$source" "smoke-packages/previous-$TARGET"
+
+      - name: Smoke-test Windows installer
+        if: matrix.target == 'windows-x64'
+        env:
+          ASSET: ${{ steps.stage.outputs.asset }}
+          PREVIOUS_PACKAGE: smoke-packages/previous-windows-x64
+          VERSION: ${{ steps.version.outputs.value }}
+        shell: bash
+        run: |
+          previous=''
+          if [[ -f "$PREVIOUS_PACKAGE" ]]; then
+            previous="$(cygpath -w "$PREVIOUS_PACKAGE")"
+          fi
+          pwsh -NoProfile -File "$(cygpath -w packaging/smoke/windows.ps1)" \
+            -CurrentPackage "$(cygpath -w "release-assets/$ASSET")" \
+            -PreviousPackage "$previous" \
+            -WorkDirectory "$(cygpath -w "$RUNNER_TEMP/fintrax-smoke-$VERSION")"
+
+      - name: Smoke-test macOS package
+        if: startsWith(matrix.target, 'macos-')
+        env:
+          TARGET: ${{ matrix.target }}
+          ASSET: ${{ steps.stage.outputs.asset }}
+          PREVIOUS_PACKAGE: smoke-packages/previous-${{ matrix.target }}
+          VERSION: ${{ steps.version.outputs.value }}
+        shell: bash
+        run: |
+          previous=''
+          if [[ -f "$PREVIOUS_PACKAGE" ]]; then
+            previous="$PREVIOUS_PACKAGE"
+          fi
+          bash packaging/smoke/macos.sh \
+            "release-assets/$ASSET" "$previous" "$RUNNER_TEMP/fintrax-smoke-$VERSION"
+
+      - name: Smoke-test Linux AppImage
+        if: matrix.target == 'linux-x64'
+        env:
+          ASSET: ${{ steps.stage.outputs.asset }}
+          PREVIOUS_PACKAGE: smoke-packages/previous-linux-x64
+          VERSION: ${{ steps.version.outputs.value }}
+        shell: bash
+        run: |
+          previous=''
+          if [[ -f "$PREVIOUS_PACKAGE" ]]; then
+            previous="$PREVIOUS_PACKAGE"
+          fi
+          bash packaging/smoke/linux.sh \
+            "release-assets/$ASSET" "$previous" "$RUNNER_TEMP/fintrax-smoke-$VERSION"
+
+      - name: Upload validated release asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: release-assets/fintrax-*
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify complete artifact set
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          expected=$(printf '%s\n' \
+            "fintrax-$version-windows-x64.exe" \
+            "fintrax-$version-macos-x64.dmg" \
+            "fintrax-$version-macos-arm64.dmg" \
+            "fintrax-$version-linux-x64.AppImage" | sort)
+          actual=$(find release-assets -maxdepth 1 -type f -printf '%f\n' | sort)
+          if [[ "$actual" != "$expected" ]]; then
+            printf 'Expected assets:\n%s\nActual assets:\n%s\n' "$expected" "$actual" >&2
+            exit 1
+          fi
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" release-assets/* --verify-tag --title "Fintrax $TAG" --generate-notes
