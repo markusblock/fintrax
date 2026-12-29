@@ -172,8 +172,17 @@ public class FintraxUI extends Application {
                 }
             }
         }
-        demoProcess.start();
-        Platform.exit();
+        handoffToDemo(demoProcess::start, Platform::exit);
+    }
+
+    static void handoffToDemo(DemoProcessStarter demoStarter, Runnable exitNormalSession) throws IOException {
+        demoStarter.start();
+        exitNormalSession.run();
+    }
+
+    @FunctionalInterface
+    interface DemoProcessStarter {
+        void start() throws IOException;
     }
 
     static List<String> demoRelaunchArguments(String[] arguments) {

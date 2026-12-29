@@ -115,6 +115,19 @@ class PersonalProfileFootprintTest {
         assertEquals("--fintrax.demo=false", FintraxSpringBootstrap.prepareArguments(regularArguments)[1]);
     }
 
+    @Test
+    void followingRegularLaunchReturnsToNormalAfterOneShotDemoSelection() {
+        String[] regularArguments = {"--spring.main.banner-mode=off"};
+        String[] demoArguments = FintraxApplication.routeStartupArguments(
+                regularArguments, false, StartupProfileChoice.Selection.DEMO);
+        String[] nextRegularLaunch = FintraxApplication.routeStartupArguments(
+                regularArguments, true, null);
+
+        assertEquals("--demo", demoArguments[1]);
+        assertEquals("--spring.main.banner-mode=off", nextRegularLaunch[0]);
+        assertEquals("--fintrax.demo=false", FintraxSpringBootstrap.prepareArguments(nextRegularLaunch)[1]);
+    }
+
     private PersonalProfileFootprint.Footprint find(String[] args, Map<String, String> properties,
                                                       Map<String, String> environment) throws IOException {
         PersonalProfileFootprint.Footprint footprint = PersonalProfileFootprint.find(

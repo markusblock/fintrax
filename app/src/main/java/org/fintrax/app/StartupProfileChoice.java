@@ -34,7 +34,7 @@ final class StartupProfileChoice {
         JDialog dialog = new JDialog((java.awt.Frame) null, title, Dialog.ModalityType.APPLICATION_MODAL);
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         Selection[] selection = {Selection.CANCEL};
-        JPanel content = new JPanel(new BorderLayout(0, 16));
+        JPanel content = new JPanel(new BorderLayout(0, 12));
         content.setBorder(javax.swing.BorderFactory.createEmptyBorder(16, 16, 16, 16));
         content.setPreferredSize(new Dimension(388, 160));
         JLabel message = new JLabel("<html><b>" + heading + "</b><br><br>" + explanation + "</html>");

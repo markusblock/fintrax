@@ -62,14 +62,17 @@ public final class FintraxApplication {
     }
 
     private static boolean isDemoLaunch(String[] args) {
+        return isDemoFlagPresent(args);
+    }
+
+    private static boolean isDemoFlagPresent(String[] args) {
         return Arrays.stream(args).anyMatch(argument -> "--demo".equals(argument)
                 || "--demo=true".equals(argument));
     }
 
     static String[] resolveStartupArguments(String[] args) {
         String[] arguments = args == null ? new String[0] : args.clone();
-        if (Arrays.stream(arguments).anyMatch(argument -> "--demo".equals(argument)
-                || "--demo=true".equals(argument))) {
+        if (isDemoFlagPresent(arguments)) {
             return arguments;
         }
         PersonalProfileFootprint.Footprint footprint;
