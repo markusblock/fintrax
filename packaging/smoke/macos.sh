@@ -50,9 +50,9 @@ fi
 
 install_dmg_app "$current_package"
 verify_existing_data
-test -x "$installed_app/Contents/runtime/Contents/Home/bin/java"
 
 launcher="$installed_app/Contents/MacOS/Fintrax"
+test -x "$launcher"
 log_file="$work_directory/launch.log"
 HOME="$home" \
 JAVA_TOOL_OPTIONS="-Duser.home=$home" \
