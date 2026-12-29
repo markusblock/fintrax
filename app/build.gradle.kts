@@ -139,6 +139,35 @@ registerJpackageTask("packageMacX64Dmg", "macos-x64", "dmg")
 registerJpackageTask("packageMacArm64Dmg", "macos-arm64", "dmg")
 registerJpackageTask("packageLinuxApplicationImage", "linux-x64", "app-image")
 
+tasks.register<Exec>("packageLinuxAppImage") {
+    group = "distribution"
+    description = "Wraps the Linux application image as a self-contained AppImage."
+    dependsOn(tasks.named("packageLinuxApplicationImage"))
+
+    val appImageDirectory = layout.buildDirectory.dir("packages/linux-x64/Fintrax")
+    val appImageFile = layout.buildDirectory.file(
+        "packages/linux-x64/fintrax-${project.version}-linux-x64.AppImage"
+    )
+    val builder = rootProject.file("packaging/linux/build-appimage.sh")
+    inputs.dir(appImageDirectory)
+    inputs.file(builder)
+    inputs.file(rootProject.file("ui/src/main/resources/icons/fintrax-256.png"))
+    inputs.property("packageVersion", project.version.toString())
+    outputs.file(appImageFile)
+
+    doFirst {
+        project.delete(appImageFile.get().asFile)
+        commandLine(
+            "bash",
+            builder.absolutePath,
+            appImageDirectory.get().asFile.absolutePath,
+            project.version.toString(),
+            appImageFile.get().asFile.absolutePath,
+            rootProject.file("ui/src/main/resources/icons/fintrax-256.png").absolutePath,
+        )
+    }
+}
+
 // macOS selects the Dock icon from JVM launch options before the JavaFX window starts.
 if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
     val dockIcon = rootProject.file("ui/src/main/resources/icons/fintrax-256.png")
