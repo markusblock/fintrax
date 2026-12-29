@@ -156,7 +156,8 @@ jobs:
           pwsh -NoProfile -File "$(cygpath -aw packaging/smoke/windows.ps1)" \
             -CurrentPackage "$(cygpath -aw "release-assets/$ASSET")" \
             -PreviousPackage "$previous" \
-            -WorkDirectory "$(cygpath -aw "$RUNNER_TEMP/fintrax-smoke-$VERSION")"
+            -WorkDirectory "$(cygpath -aw "$RUNNER_TEMP/fintrax-smoke-$VERSION")" \
+            -Version "$VERSION"
 
       - name: Smoke-test macOS package
         if: startsWith(matrix.target, 'macos-')

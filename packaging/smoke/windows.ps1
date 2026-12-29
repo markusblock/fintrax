@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$CurrentPackage,
     [Parameter(Mandatory = $false)][string]$PreviousPackage,
-    [Parameter(Mandatory = $true)][string]$WorkDirectory
+    [Parameter(Mandatory = $true)][string]$WorkDirectory,
+    [Parameter(Mandatory = $true)][string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,16 +50,22 @@ function Install-Package([string]$Path) {
     }
 }
 
-function Get-FintraxUninstallEntry {
+function Get-FintraxUninstallEntry([string]$ExpectedVersion = '') {
     $registryPaths = @(
         'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
         'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
         'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
     )
     foreach ($registryPath in $registryPaths) {
-        $entry = Get-ItemProperty -Path $registryPath -ErrorAction SilentlyContinue |
-            Where-Object { $_.DisplayName -like 'Fintrax*' } |
-            Select-Object -First 1
+        $entries = Get-ItemProperty -Path $registryPath -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like 'Fintrax*' }
+        if ($ExpectedVersion) {
+            $versionPattern = '^' + [regex]::Escape($ExpectedVersion) + '(?:\.0)?$'
+            $entry = $entries | Where-Object { ([string]$_.DisplayVersion) -match $versionPattern } |
+                Select-Object -First 1
+        } else {
+            $entry = $entries | Select-Object -First 1
+        }
         if ($null -ne $entry) {
             return $entry
         }
@@ -80,7 +87,8 @@ function Get-FintraxInstallation($entry) {
             continue
         }
 
-        $runtime = Get-ChildItem -LiteralPath (Split-Path $candidate) -Filter java.exe -File -Recurse `
+        $installRoot = Split-Path $candidate
+        $runtime = Get-ChildItem -LiteralPath $installRoot -Filter java.exe -File -Recurse -Force `
             -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -match '[\\/]+runtime[\\/]+bin[\\/]+java\.exe$' } |
             Select-Object -First 1
@@ -91,6 +99,7 @@ function Get-FintraxInstallation($entry) {
             }
         }
         Write-Host "Ignoring launcher without bundled runtime: $candidate"
+        Write-Host "Install root contents: $((Get-ChildItem -LiteralPath $installRoot -Force | Select-Object -ExpandProperty Name) -join ', ')"
     }
     throw 'Installed Fintrax launcher with bundled runtime was not found.'
 }
@@ -141,14 +150,20 @@ function Start-FintraxSmoke($launcher) {
 
 if ($PreviousPackage) {
     Install-Package $PreviousPackage
+    if ($null -eq (Get-FintraxUninstallEntry '0.0.0')) {
+        throw 'Previous Fintrax package did not register version 0.0.0.'
+    }
     Assert-ExistingData
 }
 
 Install-Package $CurrentPackage
 Assert-ExistingData
-$entry = Get-FintraxUninstallEntry
+$entry = Get-FintraxUninstallEntry $Version
 if ($null -eq $entry) {
-    throw 'Fintrax uninstall registry entry was not found.'
+    throw "Fintrax version $Version was not registered after installation."
+}
+if ($PreviousPackage -and $null -ne (Get-FintraxUninstallEntry '0.0.0')) {
+    throw 'Fintrax upgrade left version 0.0.0 registered.'
 }
 $installation = Get-FintraxInstallation $entry
 $launcher = $installation.Launcher
@@ -165,6 +180,12 @@ Uninstall-Fintrax $entry
 Assert-ExistingData
 if ($null -ne (Get-FintraxUninstallEntry)) {
     throw 'Fintrax remained registered after uninstall.'
+}
+if (Test-Path -LiteralPath $launcher) {
+    throw "Fintrax launcher remained after uninstall: $launcher"
+}
+if (Test-Path -LiteralPath $runtime) {
+    throw "Bundled Java runtime remained after uninstall: $runtime"
 }
 Write-Output 'Windows x64 EXE install/upgrade/launch/uninstall smoke check passed'
 } finally {
