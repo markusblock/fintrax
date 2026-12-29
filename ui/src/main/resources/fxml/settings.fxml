@@ -43,12 +43,12 @@
                 </VBox>
 
                 <VBox fx:id="demoProfileCard" styleClass="settings-card">
-                    <HBox spacing="10" alignment="CENTER_LEFT">
+                    <HBox spacing="8" alignment="CENTER_LEFT">
                         <FontIcon iconLiteral="fth-eye" iconSize="17"/>
                         <Label text="%settings.demo.section" styleClass="section-heading"/>
                     </HBox>
                     <Label text="%settings.demo.description" wrapText="true" styleClass="help-text"/>
-                    <HBox spacing="10" alignment="CENTER_RIGHT">
+                    <HBox spacing="8" alignment="CENTER_RIGHT">
                         <Button fx:id="tryDemoButton" text="%settings.demo.try" onAction="#onTryDemo"
                                 styleClass="button-outlined"/>
                     </HBox>

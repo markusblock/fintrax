@@ -27,11 +27,14 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 @Slf4j
 public class FintraxUI extends Application {
     private static ApplicationContext applicationContext;
     private static final String TITLE = "Fintrax";
+    private static final Pattern PROFILE_PATH_JVM_OPTION = Pattern.compile(
+            "(?<!\\S)-Dfintrax\\.(?:config|storage|backup)\\.path(?:=(?:\"[^\"]*\"|'[^']*'|\\S+))?\\s*");
     private static final double MIN_WIDTH = 1024;
     private static final double MIN_HEIGHT = 768;
     private static final String DARK_THEME_STYLE_CLASS = "theme-dark";
@@ -158,6 +161,17 @@ public class FintraxUI extends Application {
         demoProcess.environment().remove("FINTRAX_CONFIG_PATH");
         demoProcess.environment().remove("FINTRAX_STORAGE_PATH");
         demoProcess.environment().remove("FINTRAX_BACKUP_PATH");
+        for (String optionVariable : List.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")) {
+            String options = demoProcess.environment().get(optionVariable);
+            if (options != null) {
+                String filtered = removeProfilePathJvmOptions(options);
+                if (filtered.isBlank()) {
+                    demoProcess.environment().remove(optionVariable);
+                } else {
+                    demoProcess.environment().put(optionVariable, filtered);
+                }
+            }
+        }
         demoProcess.start();
         Platform.exit();
     }
@@ -186,6 +200,10 @@ public class FintraxUI extends Application {
 
     static String windowTitle(boolean demoMode) {
         return demoMode ? TITLE + " — DEMO" : TITLE;
+    }
+
+    static String removeProfilePathJvmOptions(String options) {
+        return PROFILE_PATH_JVM_OPTION.matcher(options).replaceAll("").trim();
     }
 
     private static boolean isProfilePathArgument(String argument) {

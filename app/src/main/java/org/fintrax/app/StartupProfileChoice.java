@@ -2,14 +2,18 @@ package org.fintrax.app;
 
 import javax.swing.JButton;
 import javax.swing.JDialog;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.KeyStroke;
 import javax.swing.UIManager;
 import javax.swing.WindowConstants;
+import javax.swing.AbstractAction;
 import java.awt.BorderLayout;
 import java.awt.Dialog;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.GridLayout;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 
@@ -27,13 +31,12 @@ final class StartupProfileChoice {
                 : "Demo uses fictional sample data and leaves personal data untouched.";
         String personalLabel = german ? "Persönliches Profil einrichten" : "Set up personal profile";
         String demoLabel = german ? "Demo ausprobieren" : "Try demo";
-        String cancelLabel = german ? "Abbrechen" : "Cancel";
-
         JDialog dialog = new JDialog((java.awt.Frame) null, title, Dialog.ModalityType.APPLICATION_MODAL);
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         Selection[] selection = {Selection.CANCEL};
-        JPanel content = new JPanel(new BorderLayout(12, 16));
-        content.setBorder(javax.swing.BorderFactory.createEmptyBorder(20, 24, 16, 24));
+        JPanel content = new JPanel(new BorderLayout(0, 16));
+        content.setBorder(javax.swing.BorderFactory.createEmptyBorder(16, 16, 16, 16));
+        content.setPreferredSize(new Dimension(388, 160));
         JLabel message = new JLabel("<html><b>" + heading + "</b><br><br>" + explanation + "</html>");
         content.add(message, BorderLayout.CENTER);
 
@@ -49,21 +52,29 @@ final class StartupProfileChoice {
             selection[0] = Selection.DEMO;
             dialog.dispose();
         });
-        JButton cancel = new JButton(cancelLabel);
-        cancel.addActionListener(event -> dialog.dispose());
-        JPanel actions = new JPanel(new GridLayout(1, 3, 8, 0));
-        actions.add(personal);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.add(demo);
-        actions.add(cancel);
+        actions.add(personal);
         content.add(actions, BorderLayout.SOUTH);
         dialog.setContentPane(content);
         dialog.getRootPane().setDefaultButton(personal);
+        dialog.getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke("ESCAPE"), "cancel-choice");
+        dialog.getRootPane().getActionMap().put("cancel-choice", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+                selection[0] = Selection.CANCEL;
+                dialog.dispose();
+            }
+        });
         dialog.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent event) {
                 dialog.dispose();
             }
         });
+        dialog.setMinimumSize(new Dimension(350, 150));
+        dialog.setMaximumSize(new Dimension(420, 250));
         dialog.pack();
         dialog.setLocationRelativeTo(null);
         dialog.setVisible(true);

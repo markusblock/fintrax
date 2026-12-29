@@ -26,4 +26,11 @@ class FintraxUIRelaunchTest {
         assertEquals("Fintrax — DEMO", FintraxUI.windowTitle(true));
         assertEquals("Fintrax", FintraxUI.windowTitle(false));
     }
+
+    @Test
+    void demoRelaunchRemovesProfilePathsInjectedThroughJvmOptionVariables() {
+        assertEquals("-Xmx1g -Duser.home=/home/demo",
+                FintraxUI.removeProfilePathJvmOptions(
+                        "-Xmx1g -Dfintrax.storage.path=\"/personal profile/data\" -Duser.home=/home/demo"));
+    }
 }
