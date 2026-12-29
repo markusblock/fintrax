@@ -8,15 +8,30 @@ import org.fintrax.store.StorageAlreadyInUseException;
 import org.fintrax.store.StoragePathResolver;
 import org.fintrax.ui.FintraxUI;
 
+import javax.swing.JOptionPane;
+import java.awt.GraphicsEnvironment;
+import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Arrays;
 
 @Slf4j
 public final class FintraxApplication {
     public static void main(String[] args) {
+        String[] launchArgs = resolveStartupArguments(args);
+        if (launchArgs == null) {
+            return;
+        }
         ConfigurableApplicationContext context;
         try {
-            context = FintraxSpringBootstrap.start(args);
+            context = FintraxSpringBootstrap.start(launchArgs);
         } catch (RuntimeException exception) {
+            if (isDemoLaunch(launchArgs)) {
+                log.error("Demo profile could not be initialized safely", exception);
+                showStartupError("Demo profile could not be initialized safely. Personal data was not opened.\n"
+                        + exception.getMessage());
+                System.exit(1);
+                return;
+            }
             StorageAlreadyInUseException storageInUse = findStorageAlreadyInUseException(exception);
             if (storageInUse != null) {
                 Path storagePath = storageInUse.getStoragePath();
@@ -31,19 +46,78 @@ public final class FintraxApplication {
                 throw exception;
             }
 
-            FintraxProperties fintraxProperties = resolveFintraxProperties(args);
+            FintraxProperties fintraxProperties = resolveFintraxProperties(launchArgs);
             Path storagePath = StoragePathResolver.resolve(fintraxProperties.storagePath().toString());
             log.error("Fintrax cannot open storage at {}", storagePath, exception);
             boolean restored = StartupErrorApplication.showStorageFailure(
-                    storagePath, fintraxProperties, storageFailure, args);
+                    storagePath, fintraxProperties, storageFailure, launchArgs);
             System.exit(restored ? 0 : 1);
             return;
         }
 
         try (context) {
-            FintraxUI.launch(context, args);
+            FintraxUI.launch(context, launchArgs);
         }
         System.exit(0);
+    }
+
+    private static boolean isDemoLaunch(String[] args) {
+        return Arrays.stream(args).anyMatch(argument -> "--demo".equals(argument)
+                || "--demo=true".equals(argument));
+    }
+
+    static String[] resolveStartupArguments(String[] args) {
+        String[] arguments = args == null ? new String[0] : args.clone();
+        if (Arrays.stream(arguments).anyMatch(argument -> "--demo".equals(argument)
+                || "--demo=true".equals(argument))) {
+            return arguments;
+        }
+        PersonalProfileFootprint.Footprint footprint;
+        try {
+            Path home = Path.of(System.getProperty("user.home"));
+            footprint = PersonalProfileFootprint.find(
+                    home, arguments, System.getProperties(), System.getenv());
+        } catch (IOException | RuntimeException exception) {
+            log.error("Cannot safely check for an existing personal profile", exception);
+            showStartupError("Fintrax could not safely check for personal data. No profile was initialized.\n"
+                    + exception.getMessage());
+            return null;
+        }
+        if (footprint != null) {
+            return routeStartupArguments(arguments, true, null);
+        }
+        try {
+            return routeStartupArguments(arguments, false, StartupProfileChoice.show());
+        } catch (RuntimeException exception) {
+            log.error("Cannot show first-run profile choice", exception);
+            showStartupError("Fintrax could not show the profile choice. No profile was initialized.");
+            return null;
+        }
+    }
+
+    static String[] routeStartupArguments(String[] args, boolean personalFootprint,
+                                          StartupProfileChoice.Selection selection) {
+        return personalFootprint ? args.clone() : applyStartupChoice(args, selection);
+    }
+
+    static String[] applyStartupChoice(String[] args, StartupProfileChoice.Selection selection) {
+        if (selection == StartupProfileChoice.Selection.CANCEL) {
+            return null;
+        }
+        if (selection == StartupProfileChoice.Selection.PERSONAL) {
+            return args.clone();
+        }
+        String[] demoArgs = Arrays.copyOf(args, args.length + 1);
+        demoArgs[args.length] = "--demo";
+        return demoArgs;
+    }
+
+    private static void showStartupError(String message) {
+        if (GraphicsEnvironment.isHeadless()) {
+            System.err.println(message);
+            return;
+        }
+        JOptionPane.showMessageDialog(null, message, "Fintrax", JOptionPane.ERROR_MESSAGE);
     }
 
     static StorageAlreadyInUseException findStorageAlreadyInUseException(Throwable exception) {

@@ -22,7 +22,10 @@ import org.fintrax.ui.controller.SessionViewState;
 import org.springframework.context.ApplicationContext;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 @Slf4j
@@ -57,7 +60,7 @@ public class FintraxUI extends Application {
         configureScene(scene);
         applyTheme(scene, settingsService.getTheme());
 
-        primaryStage.setTitle(TITLE);
+        primaryStage.setTitle(windowTitle(settingsService.isDemoMode()));
         ApplicationIcon.applyTo(primaryStage);
         primaryStage.setScene(scene);
         primaryStage.setMinWidth(MIN_WIDTH);
@@ -141,6 +144,56 @@ public class FintraxUI extends Application {
     public static void launch(ApplicationContext context, String... args) {
         configureContext(context);
         Application.launch(FintraxUI.class, args);
+    }
+
+    /** Starts an isolated demo process, then lets this normal session close. */
+    public static void restartInDemoMode() throws IOException {
+        ProcessHandle.Info processInfo = ProcessHandle.current().info();
+        String executable = processInfo.command().orElseThrow(
+                () -> new IOException("Cannot determine the Fintrax launcher path"));
+        List<String> command = new ArrayList<>();
+        command.add(executable);
+        command.addAll(demoRelaunchArguments(processInfo.arguments().orElse(new String[0])));
+        ProcessBuilder demoProcess = new ProcessBuilder(command);
+        demoProcess.environment().remove("FINTRAX_CONFIG_PATH");
+        demoProcess.environment().remove("FINTRAX_STORAGE_PATH");
+        demoProcess.environment().remove("FINTRAX_BACKUP_PATH");
+        demoProcess.start();
+        Platform.exit();
+    }
+
+    static List<String> demoRelaunchArguments(String[] arguments) {
+        List<String> demoArguments = new ArrayList<>();
+        for (int index = 0; index < arguments.length; index++) {
+            String argument = arguments[index];
+            if (isProfilePathArgument(argument)) {
+                if (!argument.contains("=") && index + 1 < arguments.length) {
+                    index++;
+                }
+                continue;
+            }
+            if (argument.startsWith("-Dfintrax.config.path=")
+                    || argument.startsWith("-Dfintrax.storage.path=")
+                    || argument.startsWith("-Dfintrax.backup.path=")
+                    || argument.startsWith("-Dfintrax.demo=")) {
+                continue;
+            }
+            demoArguments.add(argument);
+        }
+        demoArguments.add("--demo");
+        return List.copyOf(demoArguments);
+    }
+
+    static String windowTitle(boolean demoMode) {
+        return demoMode ? TITLE + " — DEMO" : TITLE;
+    }
+
+    private static boolean isProfilePathArgument(String argument) {
+        return argument.equals("--fintrax.config.path") || argument.startsWith("--fintrax.config.path=")
+                || argument.equals("--fintrax.storage.path") || argument.startsWith("--fintrax.storage.path=")
+                || argument.equals("--fintrax.backup.path") || argument.startsWith("--fintrax.backup.path=")
+                || argument.equals("--fintrax.demo") || argument.startsWith("--fintrax.demo=")
+                || argument.equals("--demo") || argument.startsWith("--demo=");
     }
 
     private static void configureContext(ApplicationContext context) {

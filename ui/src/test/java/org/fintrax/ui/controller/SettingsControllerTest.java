@@ -53,6 +53,14 @@ class SettingsControllerTest extends AbstractUITest {
     }
 
     @Test
+    void settingsExposeTryDemoAction() {
+        javafx.scene.control.Button tryDemoButton = (javafx.scene.control.Button) viewRoot.lookup("#tryDemoButton");
+
+        assertTrue(tryDemoButton.isVisible());
+        assertEquals(I18n.get("settings.demo.try"), tryDemoButton.getText());
+    }
+
+    @Test
     void changingLanguageSavesImmediately() {
         view.setLanguage("Deutsch");
 

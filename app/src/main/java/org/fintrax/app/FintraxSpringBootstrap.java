@@ -59,6 +59,7 @@ public class FintraxSpringBootstrap {
 
     private static String[] prepareDemoArguments(String[] arguments) {
         ensureDemoPathsAreNotOverridden(arguments);
+        DemoProfilePaths.validate(Path.of(System.getProperty("user.home")));
         if (hasOption(arguments, DEMO_MODE_OPTION)) {
             throw new IllegalArgumentException("--demo controls --" + DEMO_MODE_OPTION);
         }

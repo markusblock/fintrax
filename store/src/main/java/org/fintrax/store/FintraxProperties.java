@@ -90,6 +90,9 @@ public final class FintraxProperties {
                 }
             }
         }
+        if (demoMode && warning != null) {
+            throw new IllegalStateException("Demo profile cannot initialize safely: " + warning);
+        }
         this.startupWarning = warning;
     }
 

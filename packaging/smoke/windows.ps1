@@ -10,19 +10,29 @@ $ErrorActionPreference = 'Stop'
 $smokeHome = Join-Path $WorkDirectory 'home'
 $isolated = Join-Path $WorkDirectory 'isolated'
 $profileFintrax = Join-Path $env:USERPROFILE '.fintrax'
+$profileDemo = Join-Path $env:USERPROFILE '.fintrax-demo'
 $dataSentinel = Join-Path $profileFintrax 'data\installation-data-sentinel'
 $backupSentinel = Join-Path $profileFintrax 'backups\installation-backup-sentinel'
 $configurationSentinel = Join-Path $profileFintrax 'fintrax.properties'
+$demoDataSentinel = Join-Path $profileDemo 'data\installation-data-sentinel'
+$demoBackupSentinel = Join-Path $profileDemo 'backups\installation-backup-sentinel'
+$demoConfigurationSentinel = Join-Path $profileDemo 'fintrax.properties'
 
-if (Test-Path -LiteralPath $profileFintrax) {
-    throw "Refusing to modify existing profile data: $profileFintrax"
+if ((Test-Path -LiteralPath $profileFintrax) -or (Test-Path -LiteralPath $profileDemo)) {
+    throw "Refusing to modify existing profile data: $profileFintrax or $profileDemo"
 }
 
 try {
-New-Item -ItemType Directory -Force -Path (Split-Path $dataSentinel), (Split-Path $backupSentinel), $isolated, $smokeHome | Out-Null
+New-Item -ItemType Directory -Force -Path (Split-Path $dataSentinel), (Split-Path $backupSentinel), `
+    (Split-Path $demoDataSentinel), (Split-Path $demoBackupSentinel), (Join-Path $smokeHome '.fintrax'), `
+    $isolated, $smokeHome | Out-Null
+New-Item -ItemType File -Force -Path (Join-Path $smokeHome '.fintrax/fintrax.properties') | Out-Null
 Set-Content -NoNewline -Path $dataSentinel -Value 'existing data must survive package lifecycle'
 Set-Content -NoNewline -Path $backupSentinel -Value 'existing backup must survive package lifecycle'
 Set-Content -NoNewline -Path $configurationSentinel -Value 'smoke.sentinel=existing configuration must survive package lifecycle'
+Set-Content -NoNewline -Path $demoDataSentinel -Value 'existing demo data must survive package lifecycle'
+Set-Content -NoNewline -Path $demoBackupSentinel -Value 'existing demo backup must survive package lifecycle'
+Set-Content -NoNewline -Path $demoConfigurationSentinel -Value 'smoke.sentinel=existing demo configuration must survive package lifecycle'
 
 function Assert-ExistingData {
     if ((Get-Content -Raw -Path $dataSentinel) -ne 'existing data must survive package lifecycle') {
@@ -36,6 +46,18 @@ function Assert-ExistingData {
     }
     if (@(Get-ChildItem -LiteralPath $profileFintrax -File -Recurse).Count -ne 3) {
         throw 'Package lifecycle changed files in the existing user profile.'
+    }
+    if ((Get-Content -Raw -Path $demoDataSentinel) -ne 'existing demo data must survive package lifecycle') {
+        throw 'Existing demo data changed during package lifecycle.'
+    }
+    if ((Get-Content -Raw -Path $demoBackupSentinel) -ne 'existing demo backup must survive package lifecycle') {
+        throw 'Existing demo backup changed during package lifecycle.'
+    }
+    if ((Get-Content -Raw -Path $demoConfigurationSentinel) -ne 'smoke.sentinel=existing demo configuration must survive package lifecycle') {
+        throw 'Existing demo configuration changed during package lifecycle.'
+    }
+    if (@(Get-ChildItem -LiteralPath $profileDemo -File -Recurse).Count -ne 3) {
+        throw 'Package lifecycle changed files in the existing demo profile.'
     }
 }
 
@@ -192,5 +214,8 @@ Write-Output 'Windows x64 EXE install/upgrade/launch/uninstall smoke check passe
 } finally {
     Remove-Item -LiteralPath $dataSentinel, $backupSentinel, $configurationSentinel -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $profileFintrax 'data'), (Join-Path $profileFintrax 'backups'), $profileFintrax `
+        -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $demoDataSentinel, $demoBackupSentinel, $demoConfigurationSentinel -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $profileDemo 'data'), (Join-Path $profileDemo 'backups'), $profileDemo `
         -Force -ErrorAction SilentlyContinue
 }
