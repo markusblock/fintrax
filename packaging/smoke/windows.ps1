@@ -170,7 +170,7 @@ $installation = Get-FintraxInstallation $entry
 $launcher = $installation.Launcher
 $runtimeDirectory = $installation.RuntimeDirectory
 $runtimeMetadata = Get-Content -LiteralPath $installation.RuntimeRelease -Raw
-if ($runtimeMetadata -notmatch 'JAVA_VERSION="21(?:\.|"') {
+if ($runtimeMetadata -notmatch 'JAVA_VERSION="21[."]') {
     throw "Expected bundled Java 21, got: $runtimeMetadata"
 }
 Write-Output "Using bundled Java runtime: $runtimeDirectory"
