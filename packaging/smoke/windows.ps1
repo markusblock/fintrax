@@ -8,10 +8,17 @@ $ErrorActionPreference = 'Stop'
 
 $smokeHome = Join-Path $WorkDirectory 'home'
 $isolated = Join-Path $WorkDirectory 'isolated'
-$dataSentinel = Join-Path $smokeHome '.fintrax\data\installation-data-sentinel'
-$backupSentinel = Join-Path $smokeHome '.fintrax\backups\installation-backup-sentinel'
-$configurationSentinel = Join-Path $smokeHome '.fintrax\fintrax.properties'
-New-Item -ItemType Directory -Force -Path (Split-Path $dataSentinel), (Split-Path $backupSentinel), $isolated | Out-Null
+$profileFintrax = Join-Path $env:USERPROFILE '.fintrax'
+$dataSentinel = Join-Path $profileFintrax 'data\installation-data-sentinel'
+$backupSentinel = Join-Path $profileFintrax 'backups\installation-backup-sentinel'
+$configurationSentinel = Join-Path $profileFintrax 'fintrax.properties'
+
+if (Test-Path -LiteralPath $profileFintrax) {
+    throw "Refusing to modify existing profile data: $profileFintrax"
+}
+
+try {
+New-Item -ItemType Directory -Force -Path (Split-Path $dataSentinel), (Split-Path $backupSentinel), $isolated, $smokeHome | Out-Null
 Set-Content -NoNewline -Path $dataSentinel -Value 'existing data must survive package lifecycle'
 Set-Content -NoNewline -Path $backupSentinel -Value 'existing backup must survive package lifecycle'
 Set-Content -NoNewline -Path $configurationSentinel -Value 'smoke.sentinel=existing configuration must survive package lifecycle'
@@ -26,12 +33,19 @@ function Assert-ExistingData {
     if ((Get-Content -Raw -Path $configurationSentinel) -ne 'smoke.sentinel=existing configuration must survive package lifecycle') {
         throw 'Existing user configuration changed during package lifecycle.'
     }
+    if (@(Get-ChildItem -LiteralPath $profileFintrax -File -Recurse).Count -ne 3) {
+        throw 'Package lifecycle changed files in the existing user profile.'
+    }
 }
 
 function Install-Package([string]$Path) {
-    $install = Start-Process -FilePath $Path -ArgumentList @('-quiet', '-norestart') -Wait -PassThru
-    if ($install.ExitCode -ne 0) {
-        throw "Fintrax installer failed with exit code $($install.ExitCode)."
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "Fintrax installer package was not found: $Path"
+    }
+    Write-Output "Running installer: $Path"
+    & $Path '-quiet' '-norestart'
+    if ($LASTEXITCODE -ne 0) {
+        throw "Fintrax installer failed with exit code $LASTEXITCODE."
     }
 }
 
@@ -80,32 +94,37 @@ function Uninstall-Fintrax($entry) {
     }
     $productCode = [regex]::Match($uninstallString, '\{[0-9A-Fa-f-]{36}\}').Value
     if ($executable -match '(?i)msiexec(\.exe)?$' -and $productCode) {
-        $uninstall = Start-Process -FilePath $executable -ArgumentList @('/x', $productCode, '/qn', '/norestart') -Wait -PassThru
+        & $executable '/x' $productCode '/qn' '/norestart'
     } else {
-        $uninstall = Start-Process -FilePath $executable -ArgumentList @('-uninstall', '-quiet', '-norestart') -Wait -PassThru
+        & $executable '-uninstall' '-quiet' '-norestart'
     }
-    if ($uninstall.ExitCode -ne 0) {
-        throw "Fintrax uninstaller failed with exit code $($uninstall.ExitCode)."
+    if ($LASTEXITCODE -ne 0) {
+        throw "Fintrax uninstaller failed with exit code $LASTEXITCODE."
     }
 }
 
 function Start-FintraxSmoke($launcher) {
     $env:JAVA_TOOL_OPTIONS = "-Duser.home=$smokeHome"
-    $arguments = @(
-        "--fintrax.storage.path=$(Join-Path $isolated 'data')",
-        "--fintrax.backup.path=$(Join-Path $isolated 'backups')",
-        "--fintrax.config.path=$(Join-Path $isolated 'fintrax.properties')"
-    )
-    $process = Start-Process -FilePath $launcher -ArgumentList $arguments -PassThru `
-        -RedirectStandardOutput (Join-Path $WorkDirectory 'launch.stdout.log') `
-        -RedirectStandardError (Join-Path $WorkDirectory 'launch.stderr.log')
-    Start-Sleep -Seconds 20
-    $process.Refresh()
-    if ($process.HasExited) {
-        throw "Fintrax launcher exited during smoke launch with code $($process.ExitCode)."
+    try {
+        $arguments = @(
+            "--fintrax.storage.path=$(Join-Path $isolated 'data')",
+            "--fintrax.backup.path=$(Join-Path $isolated 'backups')",
+            "--fintrax.config.path=$(Join-Path $isolated 'fintrax.properties')"
+        )
+        $process = Start-Process -FilePath $launcher -ArgumentList $arguments -PassThru `
+            -RedirectStandardOutput (Join-Path $WorkDirectory 'launch.stdout.log') `
+            -RedirectStandardError (Join-Path $WorkDirectory 'launch.stderr.log')
+        Start-Sleep -Seconds 20
+        $process.Refresh()
+        if ($process.HasExited) {
+            Get-Content (Join-Path $WorkDirectory 'launch.stdout.log')
+            Get-Content (Join-Path $WorkDirectory 'launch.stderr.log')
+            throw "Fintrax launcher exited during smoke launch with code $($process.ExitCode)."
+        }
+        & taskkill.exe /PID $process.Id /T /F | Out-Null
+    } finally {
+        Remove-Item Env:\JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue
     }
-    & taskkill.exe /PID $process.Id /T /F | Out-Null
-    Remove-Item Env:\JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue
 }
 
 if ($PreviousPackage) {
@@ -133,3 +152,8 @@ if ($null -ne (Get-FintraxUninstallEntry)) {
     throw 'Fintrax remained registered after uninstall.'
 }
 Write-Output 'Windows x64 EXE install/upgrade/launch/uninstall smoke check passed'
+} finally {
+    Remove-Item -LiteralPath $dataSentinel, $backupSentinel, $configurationSentinel -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $profileFintrax 'data'), (Join-Path $profileFintrax 'backups'), $profileFintrax `
+        -Force -ErrorAction SilentlyContinue
+}

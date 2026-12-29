@@ -31,14 +31,14 @@ jobs:
             task: packageLinuxAppImage
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
 
       - name: Derive version from tag
         id: version
@@ -98,6 +98,10 @@ jobs:
               source="app/build/packages/linux-x64/fintrax-$VERSION-linux-x64.AppImage"
               asset="fintrax-$VERSION-linux-x64.AppImage"
               ;;
+            *)
+              echo "Unsupported release target: $TARGET" >&2
+              exit 1
+              ;;
           esac
           test -f "$source"
           cp "$source" "release-assets/$asset"
@@ -109,6 +113,7 @@ jobs:
         run: ./gradlew ":app:${{ matrix.task }}" -Pversion=0.0.0
 
       - name: Stage previous-version package
+        id: previous
         if: steps.version.outputs.value != '0.0.0'
         env:
           TARGET: ${{ matrix.target }}
@@ -117,22 +122,30 @@ jobs:
           case "$TARGET" in
             windows-x64)
               source="app/build/packages/windows-x64/Fintrax-0.0.0.exe"
+              destination="smoke-packages/previous-windows-x64.exe"
               ;;
             macos-x64|macos-arm64)
               source="app/build/packages/$TARGET/Fintrax-1.0.0.dmg"
+              destination="smoke-packages/previous-$TARGET.dmg"
               ;;
             linux-x64)
               source="app/build/packages/linux-x64/fintrax-0.0.0-linux-x64.AppImage"
+              destination="smoke-packages/previous-linux-x64.AppImage"
+              ;;
+            *)
+              echo "Unsupported smoke-test target: $TARGET" >&2
+              exit 1
               ;;
           esac
           test -f "$source"
-          cp "$source" "smoke-packages/previous-$TARGET"
+          cp "$source" "$destination"
+          echo "path=$destination" >> "$GITHUB_OUTPUT"
 
       - name: Smoke-test Windows installer
         if: matrix.target == 'windows-x64'
         env:
           ASSET: ${{ steps.stage.outputs.asset }}
-          PREVIOUS_PACKAGE: smoke-packages/previous-windows-x64
+          PREVIOUS_PACKAGE: ${{ steps.previous.outputs.path }}
           VERSION: ${{ steps.version.outputs.value }}
         shell: bash
         run: |
@@ -150,7 +163,7 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           ASSET: ${{ steps.stage.outputs.asset }}
-          PREVIOUS_PACKAGE: smoke-packages/previous-${{ matrix.target }}
+          PREVIOUS_PACKAGE: ${{ steps.previous.outputs.path }}
           VERSION: ${{ steps.version.outputs.value }}
         shell: bash
         run: |
@@ -165,7 +178,7 @@ jobs:
         if: matrix.target == 'linux-x64'
         env:
           ASSET: ${{ steps.stage.outputs.asset }}
-          PREVIOUS_PACKAGE: smoke-packages/previous-linux-x64
+          PREVIOUS_PACKAGE: ${{ steps.previous.outputs.path }}
           VERSION: ${{ steps.version.outputs.value }}
         shell: bash
         run: |
@@ -178,7 +191,7 @@ jobs:
 
       - name: Upload validated release asset
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-${{ matrix.target }}
           path: release-assets/fintrax-*
@@ -192,7 +205,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
           path: release-assets
