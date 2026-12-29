@@ -43,9 +43,9 @@ function Install-Package([string]$Path) {
         throw "Fintrax installer package was not found: $Path"
     }
     Write-Output "Running installer: $Path"
-    & $Path '-quiet' '-norestart'
-    if ($LASTEXITCODE -ne 0) {
-        throw "Fintrax installer failed with exit code $LASTEXITCODE."
+    $install = Start-Process -FilePath $Path -ArgumentList @('-quiet', '-norestart') -Wait -PassThru
+    if ($install.ExitCode -ne 0) {
+        throw "Fintrax installer failed with exit code $($install.ExitCode)."
     }
 }
 
@@ -94,12 +94,14 @@ function Uninstall-Fintrax($entry) {
     }
     $productCode = [regex]::Match($uninstallString, '\{[0-9A-Fa-f-]{36}\}').Value
     if ($executable -match '(?i)msiexec(\.exe)?$' -and $productCode) {
-        & $executable '/x' $productCode '/qn' '/norestart'
+        $uninstall = Start-Process -FilePath $executable -ArgumentList @('/x', $productCode, '/qn', '/norestart') `
+            -Wait -PassThru
     } else {
-        & $executable '-uninstall' '-quiet' '-norestart'
+        $uninstall = Start-Process -FilePath $executable -ArgumentList @('-uninstall', '-quiet', '-norestart') `
+            -Wait -PassThru
     }
-    if ($LASTEXITCODE -ne 0) {
-        throw "Fintrax uninstaller failed with exit code $LASTEXITCODE."
+    if ($uninstall.ExitCode -ne 0) {
+        throw "Fintrax uninstaller failed with exit code $($uninstall.ExitCode)."
     }
 }
 

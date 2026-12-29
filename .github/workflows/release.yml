@@ -151,12 +151,12 @@ jobs:
         run: |
           previous=''
           if [[ -f "$PREVIOUS_PACKAGE" ]]; then
-            previous="$(cygpath -w "$PREVIOUS_PACKAGE")"
+            previous="$(cygpath -aw "$PREVIOUS_PACKAGE")"
           fi
-          pwsh -NoProfile -File "$(cygpath -w packaging/smoke/windows.ps1)" \
-            -CurrentPackage "$(cygpath -w "release-assets/$ASSET")" \
+          pwsh -NoProfile -File "$(cygpath -aw packaging/smoke/windows.ps1)" \
+            -CurrentPackage "$(cygpath -aw "release-assets/$ASSET")" \
             -PreviousPackage "$previous" \
-            -WorkDirectory "$(cygpath -w "$RUNNER_TEMP/fintrax-smoke-$VERSION")"
+            -WorkDirectory "$(cygpath -aw "$RUNNER_TEMP/fintrax-smoke-$VERSION")"
 
       - name: Smoke-test macOS package
         if: startsWith(matrix.target, 'macos-')
