@@ -88,14 +88,11 @@ function Get-FintraxInstallation($entry) {
         }
 
         $installRoot = Split-Path $candidate
-        $runtime = Get-ChildItem -LiteralPath $installRoot -Filter java.exe -File -Recurse -Force `
-            -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '[\\/]+runtime[\\/]+bin[\\/]+java\.exe$' } |
-            Select-Object -First 1
-        if ($null -ne $runtime) {
+        $runtime = Join-Path $installRoot 'runtime\bin\java.exe'
+        if (Test-Path -LiteralPath $runtime -PathType Leaf) {
             return [pscustomobject]@{
                 Launcher = $candidate
-                Runtime = $runtime.FullName
+                Runtime = $runtime
             }
         }
         Write-Host "Ignoring launcher without bundled runtime: $candidate"
