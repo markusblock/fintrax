@@ -21,17 +21,43 @@ public final class PackagedDemoResetSmoke {
         if (args.length != 0) {
             throw new IllegalArgumentException("No arguments expected");
         }
-        try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start("--demo")) {
-            requireSeeded(context.getBean(PersistenceService.class).root(), "initial demo launch");
-            context.getBean(ResetService.class).reset(SEED_GROUPS);
-            if (!context.getBean(PersistenceService.class).root().getDemoProfileState().isReseedPending()) {
-                throw new IllegalStateException("Demo reset did not schedule sample-data restoration");
+        String[] previousOverrides = clearProfilePathOverrides();
+        try {
+            try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start("--demo")) {
+                requireSeeded(context.getBean(PersistenceService.class).root(), "initial demo launch");
+                context.getBean(ResetService.class).reset(SEED_GROUPS);
+                if (!context.getBean(PersistenceService.class).root().getDemoProfileState().isReseedPending()) {
+                    throw new IllegalStateException("Demo reset did not schedule sample-data restoration");
+                }
             }
-        }
-        try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start("--demo")) {
-            requireSeeded(context.getBean(PersistenceService.class).root(), "demo reset and reseed");
+            try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start("--demo")) {
+                requireSeeded(context.getBean(PersistenceService.class).root(), "demo reset and reseed");
+            }
+        } finally {
+            restoreProfilePathOverrides(previousOverrides);
         }
         System.out.println("Packaged demo launch/reset/reseed smoke check passed");
+    }
+
+    private static String[] clearProfilePathOverrides() {
+        String[] options = {"fintrax.config.path", "fintrax.storage.path", "fintrax.backup.path"};
+        String[] previousValues = new String[options.length];
+        for (int index = 0; index < options.length; index++) {
+            previousValues[index] = System.getProperty(options[index]);
+            System.clearProperty(options[index]);
+        }
+        return previousValues;
+    }
+
+    private static void restoreProfilePathOverrides(String[] previousValues) {
+        String[] options = {"fintrax.config.path", "fintrax.storage.path", "fintrax.backup.path"};
+        for (int index = 0; index < options.length; index++) {
+            if (previousValues[index] == null) {
+                System.clearProperty(options[index]);
+            } else {
+                System.setProperty(options[index], previousValues[index]);
+            }
+        }
     }
 
     private static void requireSeeded(DataRoot root, String operation) {

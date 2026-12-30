@@ -84,20 +84,20 @@ verify_smoke_personal_data() {
 
 terminate_smoke_processes() {
     local process_ids
-    process_ids=$(ps -eww -o pid= -o command= \
-        | awk -v marker="FINTRAX_SMOKE_PROFILE_HOME=$smoke_home" 'index($0, marker) > 0 {print $1}')
+    process_ids=$("$JAVA_HOME/bin/jps" -lv 2>/dev/null \
+        | awk 'index($0, "-Dfintrax.demo.smoke=true") > 0 {print $1}' || true)
     if [[ -n "$process_ids" ]]; then
         while read -r process_id; do
             [[ -z "$process_id" ]] || kill -TERM "$process_id" 2>/dev/null || true
         done <<< "$process_ids"
         for _ in {1..10}; do
-            process_ids=$(ps -eww -o pid= -o command= \
-                | awk -v marker="FINTRAX_SMOKE_PROFILE_HOME=$smoke_home" 'index($0, marker) > 0 {print $1}')
+            process_ids=$("$JAVA_HOME/bin/jps" -lv 2>/dev/null \
+                | awk 'index($0, "-Dfintrax.demo.smoke=true") > 0 {print $1}' || true)
             [[ -n "$process_ids" ]] || break
             sleep 1
         done
-        process_ids=$(ps -eww -o pid= -o command= \
-            | awk -v marker="FINTRAX_SMOKE_PROFILE_HOME=$smoke_home" 'index($0, marker) > 0 {print $1}')
+        process_ids=$("$JAVA_HOME/bin/jps" -lv 2>/dev/null \
+            | awk 'index($0, "-Dfintrax.demo.smoke=true") > 0 {print $1}' || true)
         while read -r process_id; do
             [[ -z "$process_id" ]] || kill -KILL "$process_id" 2>/dev/null || true
         done <<< "$process_ids"
@@ -125,8 +125,7 @@ launcher="$installed_app/Contents/MacOS/Fintrax"
 test -x "$launcher"
 log_file="$work_directory/launch.log"
 HOME="$smoke_home" \
-JAVA_TOOL_OPTIONS="-Duser.home=$smoke_home" \
-FINTRAX_SMOKE_PROFILE_HOME="$smoke_home" \
+JAVA_TOOL_OPTIONS="-Duser.home=$smoke_home -Dfintrax.demo.smoke=true" \
     "$launcher" \
     "--fintrax.storage.path=$isolated/data" \
     "--fintrax.backup.path=$isolated/backups" \
@@ -149,8 +148,7 @@ wait "$launcher_pid" 2>/dev/null || true
 verify_existing_data
 verify_smoke_personal_data
 
-HOME="$smoke_home" JAVA_TOOL_OPTIONS="-Duser.home=$smoke_home" \
-FINTRAX_SMOKE_PROFILE_HOME="$smoke_home" \
+HOME="$smoke_home" JAVA_TOOL_OPTIONS="-Duser.home=$smoke_home -Dfintrax.demo.smoke=true" \
     "$launcher" --demo > "$work_directory/demo-launch.log" 2>&1 &
 demo_launcher_pid=$!
 sleep 20
