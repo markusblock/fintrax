@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
@@ -124,8 +125,11 @@ public final class FintraxProperties {
 
     /** Refuses a demo launch if active or saved personal locations overlap its profile root. */
     public void ensurePathsIsolatedFrom(Path otherProfileRoot) {
-        List<Path> personalPaths = List.of(storagePath, destination,
-                configuredStoragePath.get(), configuredDestination.get());
+        List<Path> personalPaths = new ArrayList<>(List.of(storagePath, destination,
+                configuredStoragePath.get(), configuredDestination.get(), propertiesFile));
+        if (legacyPropertiesFile != null) {
+            personalPaths.add(legacyPropertiesFile);
+        }
         for (Path personalPath : personalPaths) {
             try {
                 if (ProfilePathIsolation.overlaps(personalPath, otherProfileRoot)) {
@@ -255,7 +259,7 @@ public final class FintraxProperties {
             return normalize(defaultPath);
         }
         try {
-            return normalize(expandHome(value));
+            return normalize(Path.of(value));
         } catch (IllegalArgumentException exception) {
             configurationWarning = "Invalid Fintrax " + label + " path: " + value;
             return normalize(defaultPath);
@@ -364,17 +368,7 @@ public final class FintraxProperties {
     }
 
     private Path normalize(Path path) {
-        return expandHome(path.toString()).toAbsolutePath().normalize();
-    }
-
-    private Path expandHome(String path) {
-        if (path.equals("~")) {
-            return Path.of(System.getProperty(USER_HOME_PROPERTY));
-        }
-        if (path.startsWith("~/") || path.startsWith("~\\")) {
-            return Path.of(System.getProperty(USER_HOME_PROPERTY)).resolve(path.substring(2));
-        }
-        return Path.of(path);
+        return ProfilePathResolver.resolve(Path.of(System.getProperty(USER_HOME_PROPERTY)), path.toString());
     }
 
     private void moveReplacing(Path source, Path target) throws IOException {

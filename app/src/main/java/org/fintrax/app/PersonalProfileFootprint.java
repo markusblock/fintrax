@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.fintrax.store.ProfilePathResolver;
+
 /** Checks for personal data without creating or opening either profile. */
 final class PersonalProfileFootprint {
     private static final String CONFIG_OPTION = "fintrax.config.path";
@@ -25,11 +27,11 @@ final class PersonalProfileFootprint {
         Path defaultConfig = home.resolve(".fintrax/fintrax.properties");
         Path legacyConfig = home.resolve(".fintrax/backup.properties");
         Path config = configuredPath(CONFIG_OPTION, args, systemProperties, environment)
-                .map(path -> resolve(home, path)).orElse(defaultConfig);
+                .map(path -> ProfilePathResolver.resolve(home, path)).orElse(defaultConfig);
         Path storage = configuredPath(STORAGE_OPTION, args, systemProperties, environment)
-                .map(path -> resolve(home, path)).orElse(home.resolve(".fintrax/data"));
+                .map(path -> ProfilePathResolver.resolve(home, path)).orElse(home.resolve(".fintrax/data"));
         Path backup = configuredPath(BACKUP_OPTION, args, systemProperties, environment)
-                .map(path -> resolve(home, path)).orElse(home.resolve(".fintrax/backups"));
+                .map(path -> ProfilePathResolver.resolve(home, path)).orElse(home.resolve(".fintrax/backups"));
 
         List<Path> candidates = new ArrayList<>(List.of(defaultConfig, legacyConfig, config,
                 home.resolve(".fintrax/data"), storage, home.resolve(".fintrax/backups"), backup));
@@ -75,16 +77,6 @@ final class PersonalProfileFootprint {
             }
         }
         return null;
-    }
-
-    static Path resolve(Path home, String value) {
-        if (value.equals("~")) {
-            return home;
-        }
-        if (value.startsWith("~/") || value.startsWith("~\\")) {
-            return home.resolve(value.substring(2)).normalize();
-        }
-        return Path.of(value).toAbsolutePath().normalize();
     }
 
     private static boolean exists(Path path) throws IOException {

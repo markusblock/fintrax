@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Properties;
 
 import org.fintrax.store.ProfilePathIsolation;
+import org.fintrax.store.ProfilePathResolver;
 
 /** Refuses demo locations that can alias the conventional personal profile. */
 final class DemoProfilePaths {
@@ -101,7 +102,7 @@ final class DemoProfilePaths {
             return defaultPath;
         }
         try {
-            return PersonalProfileFootprint.resolve(home, value);
+            return ProfilePathResolver.resolve(home, value);
         } catch (RuntimeException exception) {
             throw new IOException("Cannot resolve configured personal profile path: " + value, exception);
         }
