@@ -9,10 +9,13 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FintraxUIRelaunchTest {
@@ -43,7 +46,29 @@ class FintraxUIRelaunchTest {
     void demoRelaunchRemovesProfilePathsInjectedThroughJvmOptionVariables() {
         assertEquals("-Xmx1g -Duser.home=/home/demo",
                 FintraxUI.removeProfilePathJvmOptions(
-                        "-Xmx1g -Dfintrax.storage.path=\"/personal profile/data\" -Duser.home=/home/demo"));
+                        "-Xmx1g -Dfintrax.config.path=/personal/config.properties "
+                                + "-Dfintrax.storage.path=\"/personal profile/data\" "
+                                + "-Dfintrax.backup.path=/personal/backups -Duser.home=/home/demo"));
+    }
+
+    @Test
+    void demoRelaunchRemovesPathOverridesFromAllInheritedEnvironmentVariables() {
+        Map<String, String> environment = new HashMap<>();
+        environment.put("FINTRAX_CONFIG_PATH", "/personal/config.properties");
+        environment.put("FINTRAX_STORAGE_PATH", "/personal/data");
+        environment.put("FINTRAX_BACKUP_PATH", "/personal/backups");
+        environment.put("JAVA_TOOL_OPTIONS", "-Xmx1g -Dfintrax.config.path=/personal/config.properties");
+        environment.put("JDK_JAVA_OPTIONS", "-Dfintrax.storage.path=/personal/data -Duser.home=/home/demo");
+        environment.put("_JAVA_OPTIONS", "-Dfintrax.backup.path='/personal backups'");
+
+        FintraxUI.sanitizeDemoEnvironment(environment);
+
+        assertEquals("-Xmx1g", environment.get("JAVA_TOOL_OPTIONS"));
+        assertEquals("-Duser.home=/home/demo", environment.get("JDK_JAVA_OPTIONS"));
+        assertFalse(environment.containsKey("_JAVA_OPTIONS"));
+        assertFalse(environment.containsKey("FINTRAX_CONFIG_PATH"));
+        assertFalse(environment.containsKey("FINTRAX_STORAGE_PATH"));
+        assertFalse(environment.containsKey("FINTRAX_BACKUP_PATH"));
     }
 
     @Test

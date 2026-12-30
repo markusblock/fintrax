@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -158,23 +159,27 @@ public class FintraxUI extends Application {
         command.add(executable);
         command.addAll(demoRelaunchArguments(processInfo.arguments().orElse(new String[0])));
         ProcessBuilder demoProcess = new ProcessBuilder(command);
-        demoProcess.environment().remove("FINTRAX_CONFIG_PATH");
-        demoProcess.environment().remove("FINTRAX_STORAGE_PATH");
-        demoProcess.environment().remove("FINTRAX_BACKUP_PATH");
-        for (String optionVariable : List.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")) {
-            String options = demoProcess.environment().get(optionVariable);
-            if (options != null) {
-                String filtered = removeProfilePathJvmOptions(options);
-                if (filtered.isBlank()) {
-                    demoProcess.environment().remove(optionVariable);
-                } else {
-                    demoProcess.environment().put(optionVariable, filtered);
-                }
-            }
-        }
+        sanitizeDemoEnvironment(demoProcess.environment());
         Path demoProfileRoot = Path.of(System.getProperty("user.home"), ".fintrax-demo");
         handoffToDemo(getApplicationContext().getBean(FintraxProperties.class), demoProfileRoot,
                 demoProcess::start, Platform::exit);
+    }
+
+    static void sanitizeDemoEnvironment(Map<String, String> environment) {
+        environment.remove("FINTRAX_CONFIG_PATH");
+        environment.remove("FINTRAX_STORAGE_PATH");
+        environment.remove("FINTRAX_BACKUP_PATH");
+        for (String optionVariable : List.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")) {
+            String options = environment.get(optionVariable);
+            if (options != null) {
+                String filtered = removeProfilePathJvmOptions(options);
+                if (filtered.isBlank()) {
+                    environment.remove(optionVariable);
+                } else {
+                    environment.put(optionVariable, filtered);
+                }
+            }
+        }
     }
 
     static void handoffToDemo(FintraxProperties personalProfile, Path demoProfileRoot,
