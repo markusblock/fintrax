@@ -43,6 +43,11 @@
     -fx-border-radius: 8;
     -fx-background-radius: 8;
     -fx-padding: 20;
+    -fx-spacing: 12;
+}
+
+.demo-settings-card .button {
+    -fx-min-height: 36;
 }
 
 .transactions-content-area {
