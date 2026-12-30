@@ -1,15 +1,24 @@
 package org.fintrax.ui;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.fintrax.store.FintraxProperties;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FintraxUIRelaunchTest {
+    @TempDir
+    Path tempDir;
+
     @Test
     void demoRelaunchDropsNormalProfileOverridesAndAddsOneShotFlag() {
         List<String> arguments = FintraxUI.demoRelaunchArguments(new String[]{
@@ -40,19 +49,60 @@ class FintraxUIRelaunchTest {
     @Test
     void demoStartsBeforeNormalSessionExits() throws IOException {
         List<String> events = new ArrayList<>();
+        FintraxProperties personalProfile = personalProfileAt(tempDir.resolve("personal-data"));
 
-        FintraxUI.handoffToDemo(() -> events.add("demo started"), () -> events.add("normal session exited"));
+        FintraxUI.handoffToDemo(personalProfile, tempDir.resolve(".fintrax-demo"),
+                () -> events.add("demo started"), () -> events.add("normal session exited"));
 
         assertEquals(List.of("demo started", "normal session exited"), events);
     }
 
     @Test
-    void normalSessionStaysOpenIfDemoProcessCannotStart() {
+    void normalSessionStaysOpenIfDemoProcessCannotStart() throws IOException {
         List<String> events = new ArrayList<>();
+        FintraxProperties personalProfile = personalProfileAt(tempDir.resolve("personal-data"));
 
-        assertThrows(IOException.class, () -> FintraxUI.handoffToDemo(
+        assertThrows(IOException.class, () -> FintraxUI.handoffToDemo(personalProfile,
+                tempDir.resolve(".fintrax-demo"),
                 () -> { throw new IOException("launch failed"); }, () -> events.add("normal session exited")));
 
         assertEquals(List.of(), events);
+    }
+
+    @Test
+    void doesNotStartDemoWhenActivePersonalStorageOverlapsDemoProfile() throws IOException {
+        List<String> events = new ArrayList<>();
+        FintraxProperties personalProfile = personalProfileAt(tempDir.resolve(".fintrax-demo/data"));
+
+        assertThrows(IOException.class, () -> FintraxUI.handoffToDemo(personalProfile,
+                tempDir.resolve(".fintrax-demo"),
+                () -> events.add("demo started"), () -> events.add("normal session exited")));
+
+        assertEquals(List.of(), events);
+    }
+
+    @Test
+    void doesNotStartDemoWhenSavedPersonalStorageOverlapsDemoProfile() throws IOException {
+        List<String> events = new ArrayList<>();
+        FintraxProperties personalProfile = personalProfileAt(tempDir.resolve("active-personal-data"));
+        personalProfile.saveStoragePath(tempDir.resolve(".fintrax-demo/data"));
+
+        assertThrows(IOException.class, () -> FintraxUI.handoffToDemo(personalProfile,
+                tempDir.resolve(".fintrax-demo"),
+                () -> events.add("demo started"), () -> events.add("normal session exited")));
+
+        assertEquals(List.of(), events);
+    }
+
+    private FintraxProperties personalProfileAt(Path storagePath) throws IOException {
+        Path propertiesFile = tempDir.resolve("custom-profile-config/fintrax.properties");
+        Files.createDirectories(propertiesFile.getParent());
+        Properties properties = new Properties();
+        properties.setProperty("fintrax.storage.path", storagePath.toString());
+        properties.setProperty("fintrax.backup.path", tempDir.resolve("personal-backups").toString());
+        try (OutputStream output = Files.newOutputStream(propertiesFile)) {
+            properties.store(output, null);
+        }
+        return new FintraxProperties(propertiesFile, null, null);
     }
 }

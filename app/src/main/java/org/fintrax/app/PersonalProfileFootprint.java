@@ -77,7 +77,7 @@ final class PersonalProfileFootprint {
         return null;
     }
 
-    private static Path resolve(Path home, String value) {
+    static Path resolve(Path home, String value) {
         if (value.equals("~")) {
             return home;
         }

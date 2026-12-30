@@ -172,10 +172,18 @@ public class FintraxUI extends Application {
                 }
             }
         }
-        handoffToDemo(demoProcess::start, Platform::exit);
+        Path demoProfileRoot = Path.of(System.getProperty("user.home"), ".fintrax-demo");
+        handoffToDemo(getApplicationContext().getBean(FintraxProperties.class), demoProfileRoot,
+                demoProcess::start, Platform::exit);
     }
 
-    static void handoffToDemo(DemoProcessStarter demoStarter, Runnable exitNormalSession) throws IOException {
+    static void handoffToDemo(FintraxProperties personalProfile, Path demoProfileRoot,
+                              DemoProcessStarter demoStarter, Runnable exitNormalSession) throws IOException {
+        try {
+            personalProfile.ensurePathsIsolatedFrom(demoProfileRoot);
+        } catch (RuntimeException exception) {
+            throw new IOException("Personal profile paths overlap the isolated demo profile", exception);
+        }
         demoStarter.start();
         exitNormalSession.run();
     }

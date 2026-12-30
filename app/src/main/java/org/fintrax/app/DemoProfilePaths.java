@@ -10,6 +10,8 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.Properties;
 
+import org.fintrax.store.ProfilePathIsolation;
+
 /** Refuses demo locations that can alias the conventional personal profile. */
 final class DemoProfilePaths {
     private static final String STORAGE_PATH_KEY = "fintrax.storage.path";
@@ -39,7 +41,7 @@ final class DemoProfilePaths {
                 }
             }
             for (Path personalDestination : configuredPersonalDestinations(home, personalRoot)) {
-                if (pathsOverlap(personalDestination, demoRoot)) {
+                if (ProfilePathIsolation.overlaps(personalDestination, demoRoot)) {
                     throw new IllegalStateException("Personal profile destination overlaps demo profile: "
                             + personalDestination);
                 }
@@ -99,39 +101,9 @@ final class DemoProfilePaths {
             return defaultPath;
         }
         try {
-            Path configured = value.equals("~") ? home
-                    : value.startsWith("~/") || value.startsWith("~\\")
-                    ? home.resolve(value.substring(2)) : Path.of(value);
-            return configured.toAbsolutePath().normalize();
+            return PersonalProfileFootprint.resolve(home, value);
         } catch (RuntimeException exception) {
             throw new IOException("Cannot resolve configured personal profile path: " + value, exception);
         }
-    }
-
-    private static boolean pathsOverlap(Path first, Path second) throws IOException {
-        Path resolvedFirst = resolveSymbolicLinks(first, 0);
-        Path resolvedSecond = resolveSymbolicLinks(second, 0);
-        return resolvedFirst.startsWith(resolvedSecond) || resolvedSecond.startsWith(resolvedFirst);
-    }
-
-    private static Path resolveSymbolicLinks(Path path, int linksFollowed) throws IOException {
-        Path absolute = path.toAbsolutePath().normalize();
-        Path resolved = absolute.getRoot();
-        for (int index = 0; index < absolute.getNameCount(); index++) {
-            Path next = resolved.resolve(absolute.getName(index));
-            if (Files.isSymbolicLink(next)) {
-                if (linksFollowed >= 40) {
-                    throw new IOException("Too many symbolic links while checking " + path);
-                }
-                Path target = Files.readSymbolicLink(next);
-                Path replacement = target.isAbsolute() ? target : resolved.resolve(target);
-                for (int remainder = index + 1; remainder < absolute.getNameCount(); remainder++) {
-                    replacement = replacement.resolve(absolute.getName(remainder));
-                }
-                return resolveSymbolicLinks(replacement, linksFollowed + 1);
-            }
-            resolved = next;
-        }
-        return resolved.normalize();
     }
 }
