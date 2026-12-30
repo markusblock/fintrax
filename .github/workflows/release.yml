@@ -235,4 +235,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" release-assets/* --verify-tag --title "Fintrax $TAG" --generate-notes
+        run: gh release create "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "Fintrax $TAG" --generate-notes
