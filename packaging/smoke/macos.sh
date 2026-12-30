@@ -90,6 +90,25 @@ terminate_process_tree() {
     kill -TERM "$process_id" 2>/dev/null || true
 }
 
+terminate_fintrax_processes() {
+    local process_ids
+    process_ids=$(pgrep -f 'org[.]fintrax[.]app[.]FintraxApplication' || true)
+    if [[ -n "$process_ids" ]]; then
+        while read -r process_id; do
+            [[ -z "$process_id" ]] || kill -TERM "$process_id" 2>/dev/null || true
+        done <<< "$process_ids"
+        for _ in {1..10}; do
+            process_ids=$(pgrep -f 'org[.]fintrax[.]app[.]FintraxApplication' || true)
+            [[ -n "$process_ids" ]] || break
+            sleep 1
+        done
+        process_ids=$(pgrep -f 'org[.]fintrax[.]app[.]FintraxApplication' || true)
+        while read -r process_id; do
+            [[ -z "$process_id" ]] || kill -KILL "$process_id" 2>/dev/null || true
+        done <<< "$process_ids"
+    fi
+}
+
 install_dmg_app() {
     local package=$1
     hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount_point" "$package"
@@ -128,6 +147,7 @@ if ! kill -0 "$launcher_pid" 2>/dev/null; then
     echo "Fintrax DMG app exited during smoke launch (exit $launch_status)" >&2
     exit 1
 fi
+terminate_fintrax_processes
 terminate_process_tree "$launcher_pid"
 wait "$launcher_pid" 2>/dev/null || true
 
@@ -147,6 +167,7 @@ if ! kill -0 "$demo_launcher_pid" 2>/dev/null; then
     echo "Fintrax DMG demo exited during smoke launch (exit $demo_launch_status)" >&2
     exit 1
 fi
+terminate_fintrax_processes
 terminate_process_tree "$demo_launcher_pid"
 wait "$demo_launcher_pid" 2>/dev/null || true
 verify_smoke_personal_data
@@ -161,17 +182,23 @@ fi
 
 app_lib="$installed_app/Contents/app"
 bundled_java="$installed_app/Contents/runtime/Contents/Home/bin/java"
-test -x "$bundled_java"
+if [[ ! -x "$bundled_java" ]]; then
+    echo "Bundled DMG Java runtime missing: $bundled_java" >&2
+    exit 1
+fi
 runtime_java="$JAVA_HOME/bin/java"
-test -x "$runtime_java"
-test -d "$app_lib"
-test -f "$test_classes/org/fintrax/app/PackagedDemoResetSmoke.class"
+if [[ ! -x "$runtime_java" || ! -d "$app_lib" \
+    || ! -f "$test_classes/org/fintrax/app/PackagedDemoResetSmoke.class" ]]; then
+    echo "Packaged demo reset smoke prerequisites missing: java=$runtime_java app=$app_lib tests=$test_classes" >&2
+    exit 1
+fi
 if ! env -u FINTRAX_CONFIG_PATH -u FINTRAX_STORAGE_PATH -u FINTRAX_BACKUP_PATH \
     -u JAVA_TOOL_OPTIONS -u JDK_JAVA_OPTIONS -u _JAVA_OPTIONS \
     HOME="$smoke_home" "$runtime_java" "-Duser.home=$smoke_home" \
     -cp "$app_lib/*:$test_classes" org.fintrax.app.PackagedDemoResetSmoke \
     > "$work_directory/demo-reset.log" 2>&1; then
     cat "$work_directory/demo-reset.log" >&2
+    echo "Packaged demo reset/reseed smoke check failed" >&2
     exit 1
 fi
 verify_smoke_personal_data
