@@ -20,6 +20,16 @@ final class DemoProfilePaths {
                 personalRoot.resolve("backup.properties"), personalRoot.resolve("data"),
                 personalRoot.resolve("backups")};
         try {
+            if (Files.isSymbolicLink(personalRoot)) {
+                throw new IllegalStateException("Personal profile root cannot be a symbolic link in demo mode: "
+                        + personalRoot);
+            }
+            for (Path personalPath : personalPaths) {
+                if (Files.isSymbolicLink(personalPath)) {
+                    throw new IllegalStateException("Personal profile path cannot be a symbolic link in demo mode: "
+                            + personalPath);
+                }
+            }
             for (Path demoPath : demoPaths) {
                 if (Files.isSymbolicLink(demoPath)) {
                     throw new IllegalStateException("Demo profile path cannot be a symbolic link: " + demoPath);

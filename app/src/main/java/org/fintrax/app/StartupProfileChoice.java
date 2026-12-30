@@ -41,6 +41,7 @@ final class StartupProfileChoice {
         content.add(message, BorderLayout.CENTER);
 
         JButton personal = new JButton(personalLabel);
+        ensureMinimumButtonHeight(personal);
         personal.setFont(personal.getFont().deriveFont(Font.BOLD));
         personal.setBackground(UIManager.getColor("Button.default.background"));
         personal.addActionListener(event -> {
@@ -48,6 +49,7 @@ final class StartupProfileChoice {
             dialog.dispose();
         });
         JButton demo = new JButton(demoLabel);
+        ensureMinimumButtonHeight(demo);
         demo.addActionListener(event -> {
             selection[0] = Selection.DEMO;
             dialog.dispose();
@@ -79,6 +81,12 @@ final class StartupProfileChoice {
         dialog.setLocationRelativeTo(null);
         dialog.setVisible(true);
         return selection[0];
+    }
+
+    private static void ensureMinimumButtonHeight(JButton button) {
+        Dimension preferredSize = button.getPreferredSize();
+        button.setMinimumSize(new Dimension(0, 36));
+        button.setPreferredSize(new Dimension(preferredSize.width, Math.max(36, preferredSize.height)));
     }
 
     enum Selection {
