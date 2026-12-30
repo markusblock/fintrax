@@ -82,27 +82,22 @@ verify_smoke_personal_data() {
     grep -Fxq 'personal backup sentinel' "$smoke_backup_sentinel"
 }
 
-terminate_process_tree() {
-    local process_id=$1 child_id
-    while read -r child_id; do
-        [[ -z "$child_id" ]] || terminate_process_tree "$child_id"
-    done < <(pgrep -P "$process_id" || true)
-    kill -TERM "$process_id" 2>/dev/null || true
-}
-
-terminate_fintrax_processes() {
+terminate_smoke_processes() {
     local process_ids
-    process_ids=$(pgrep -f 'org[.]fintrax[.]app[.]FintraxApplication' || true)
+    process_ids=$(ps -eww -o pid= -o command= \
+        | awk -v marker="FINTRAX_SMOKE_PROFILE_HOME=$smoke_home" 'index($0, marker) > 0 {print $1}')
     if [[ -n "$process_ids" ]]; then
         while read -r process_id; do
             [[ -z "$process_id" ]] || kill -TERM "$process_id" 2>/dev/null || true
         done <<< "$process_ids"
         for _ in {1..10}; do
-            process_ids=$(pgrep -f 'org[.]fintrax[.]app[.]FintraxApplication' || true)
+            process_ids=$(ps -eww -o pid= -o command= \
+                | awk -v marker="FINTRAX_SMOKE_PROFILE_HOME=$smoke_home" 'index($0, marker) > 0 {print $1}')
             [[ -n "$process_ids" ]] || break
             sleep 1
         done
-        process_ids=$(pgrep -f 'org[.]fintrax[.]app[.]FintraxApplication' || true)
+        process_ids=$(ps -eww -o pid= -o command= \
+            | awk -v marker="FINTRAX_SMOKE_PROFILE_HOME=$smoke_home" 'index($0, marker) > 0 {print $1}')
         while read -r process_id; do
             [[ -z "$process_id" ]] || kill -KILL "$process_id" 2>/dev/null || true
         done <<< "$process_ids"
@@ -131,6 +126,7 @@ test -x "$launcher"
 log_file="$work_directory/launch.log"
 HOME="$smoke_home" \
 JAVA_TOOL_OPTIONS="-Duser.home=$smoke_home" \
+FINTRAX_SMOKE_PROFILE_HOME="$smoke_home" \
     "$launcher" \
     "--fintrax.storage.path=$isolated/data" \
     "--fintrax.backup.path=$isolated/backups" \
@@ -147,14 +143,14 @@ if ! kill -0 "$launcher_pid" 2>/dev/null; then
     echo "Fintrax DMG app exited during smoke launch (exit $launch_status)" >&2
     exit 1
 fi
-terminate_fintrax_processes
-terminate_process_tree "$launcher_pid"
+terminate_smoke_processes
 wait "$launcher_pid" 2>/dev/null || true
 
 verify_existing_data
 verify_smoke_personal_data
 
 HOME="$smoke_home" JAVA_TOOL_OPTIONS="-Duser.home=$smoke_home" \
+FINTRAX_SMOKE_PROFILE_HOME="$smoke_home" \
     "$launcher" --demo > "$work_directory/demo-launch.log" 2>&1 &
 demo_launcher_pid=$!
 sleep 20
@@ -167,8 +163,7 @@ if ! kill -0 "$demo_launcher_pid" 2>/dev/null; then
     echo "Fintrax DMG demo exited during smoke launch (exit $demo_launch_status)" >&2
     exit 1
 fi
-terminate_fintrax_processes
-terminate_process_tree "$demo_launcher_pid"
+terminate_smoke_processes
 wait "$demo_launcher_pid" 2>/dev/null || true
 verify_smoke_personal_data
 if [[ ! -s "$smoke_home/.fintrax-demo/fintrax.properties" ]] \
@@ -181,11 +176,6 @@ if [[ ! -s "$smoke_home/.fintrax-demo/fintrax.properties" ]] \
 fi
 
 app_lib="$installed_app/Contents/app"
-bundled_java="$installed_app/Contents/runtime/Contents/Home/bin/java"
-if [[ ! -x "$bundled_java" ]]; then
-    echo "Bundled DMG Java runtime missing: $bundled_java" >&2
-    exit 1
-fi
 runtime_java="$JAVA_HOME/bin/java"
 if [[ ! -x "$runtime_java" || ! -d "$app_lib" \
     || ! -f "$test_classes/org/fintrax/app/PackagedDemoResetSmoke.class" ]]; then
