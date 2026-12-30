@@ -20,6 +20,7 @@ import org.fintrax.service.DemoProfileService;
 import org.fintrax.service.SyncService;
 import org.fintrax.service.TransactionService;
 import org.fintrax.store.FintraxProperties;
+import org.fintrax.store.ResetGroup;
 import org.fintrax.store.StorageAlreadyInUseException;
 import org.fintrax.store.StoreManager;
 import org.fintrax.ui.ViewLoader;
@@ -36,6 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.util.EnumSet;
 import java.util.List;
 
 class FintraxSpringBootstrapTest {
@@ -54,13 +57,22 @@ class FintraxSpringBootstrapTest {
 
     @Test
     void resolvesDemoPathsUnderDedicatedHomeDirectory() {
-        String[] prepared = FintraxSpringBootstrap.prepareArguments("--demo", "--spring.main.banner-mode=off");
+        String previousUserHome = System.getProperty("user.home");
+        System.setProperty("user.home", tempDir.toString());
+        try {
+            String[] prepared = FintraxSpringBootstrap.prepareArguments("--demo", "--spring.main.banner-mode=off");
 
-        assertArrayEquals(new String[]{"--spring.main.banner-mode=off", "--fintrax.demo=true",
-                "--fintrax.config.path=" + Path.of(System.getProperty("user.home"), ".fintrax-demo", "fintrax.properties"),
-                "--fintrax.storage.path=" + Path.of(System.getProperty("user.home"), ".fintrax-demo", "data"),
-                "--fintrax.backup.path=" + Path.of(System.getProperty("user.home"), ".fintrax-demo", "backups")},
-                prepared);
+            assertArrayEquals(new String[]{"--spring.main.banner-mode=off", "--fintrax.demo=true",
+                    "--fintrax.config.path=" + tempDir.resolve(".fintrax-demo/fintrax.properties"),
+                    "--fintrax.storage.path=" + tempDir.resolve(".fintrax-demo/data"),
+                    "--fintrax.backup.path=" + tempDir.resolve(".fintrax-demo/backups")}, prepared);
+        } finally {
+            if (previousUserHome == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", previousUserHome);
+            }
+        }
     }
 
     @Test
@@ -149,6 +161,39 @@ class FintraxSpringBootstrapTest {
                 assertTrue(context.getBean(PersistenceService.class).root().getDemoProfileState().isInitialized());
                 assertTrue(context.getBean(DemoProfileService.class).isDemoMode());
             }
+        } finally {
+            if (previousUserHome == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", previousUserHome);
+            }
+        }
+    }
+
+    @Test
+    void demoLaunchAndResetLeavePersonalProfileSentinelsUntouched() throws Exception {
+        String previousUserHome = System.getProperty("user.home");
+        System.setProperty("user.home", tempDir.toString());
+        Path personalRoot = tempDir.resolve(".fintrax");
+        Path personalConfig = personalRoot.resolve("fintrax.properties");
+        Path personalData = personalRoot.resolve("data/personal-sentinel");
+        Path personalBackup = personalRoot.resolve("backups/personal-sentinel");
+        Files.createDirectories(personalData.getParent());
+        Files.createDirectories(personalBackup.getParent());
+        Files.writeString(personalConfig, "personal profile sentinel\n");
+        Files.writeString(personalData, "personal data sentinel\n");
+        Files.writeString(personalBackup, "personal backup sentinel\n");
+        try {
+            try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start(
+                    "--demo", "--spring.main.banner-mode=off")) {
+                assertTrue(context.getBean(FintraxProperties.class).storagePath()
+                        .startsWith(tempDir.resolve(".fintrax-demo")));
+                context.getBean(ResetService.class).reset(EnumSet.allOf(ResetGroup.class));
+            }
+
+            assertEquals("personal profile sentinel\n", Files.readString(personalConfig));
+            assertEquals("personal data sentinel\n", Files.readString(personalData));
+            assertEquals("personal backup sentinel\n", Files.readString(personalBackup));
         } finally {
             if (previousUserHome == null) {
                 System.clearProperty("user.home");

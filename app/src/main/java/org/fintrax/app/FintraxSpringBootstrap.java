@@ -39,7 +39,7 @@ public class FintraxSpringBootstrap {
         return appendDemoDisabled(arguments);
     }
 
-    private static boolean isDemoRequested(String[] arguments) {
+    static boolean isDemoRequested(String[] arguments) {
         return Arrays.stream(arguments)
                 .anyMatch(argument -> "--demo".equals(argument) || "--demo=true".equals(argument));
     }
@@ -59,6 +59,7 @@ public class FintraxSpringBootstrap {
 
     private static String[] prepareDemoArguments(String[] arguments) {
         ensureDemoPathsAreNotOverridden(arguments);
+        DemoProfilePaths.validate(Path.of(System.getProperty("user.home")));
         if (hasOption(arguments, DEMO_MODE_OPTION)) {
             throw new IllegalArgumentException("--demo controls --" + DEMO_MODE_OPTION);
         }

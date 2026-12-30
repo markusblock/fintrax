@@ -32,6 +32,7 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,6 +64,10 @@ public class SettingsController {
     private Button chooseStorageDirectoryButton;
     @FXML
     private Button chooseBackupDirectoryButton;
+    @FXML
+    private Button tryDemoButton;
+    @FXML
+    private VBox demoProfileCard;
     @FXML
     private TableView<CredentialRow> credentialTable;
     @FXML
@@ -125,6 +130,8 @@ public class SettingsController {
         backupDirLabel.setText(settingsService.getBackupDestination().toString());
         chooseStorageDirectoryButton.setDisable(settingsService.isDemoMode());
         chooseBackupDirectoryButton.setDisable(settingsService.isDemoMode());
+        demoProfileCard.setVisible(!settingsService.isDemoMode());
+        demoProfileCard.setManaged(!settingsService.isDemoMode());
         if (settingsService.isDemoMode()) {
             storageStatusLabel.setText(I18n.get("settings.demo.paths.fixed"));
             backupStatusLabel.setText(I18n.get("settings.demo.paths.fixed"));
@@ -205,6 +212,22 @@ public class SettingsController {
         File selected = chooser.showDialog(rootPane.getScene().getWindow());
         if (selected != null) {
             saveStoragePath(selected.toPath());
+        }
+    }
+
+    @FXML
+    private void onTryDemo() {
+        try {
+            FintraxUI.restartInDemoMode();
+        } catch (IOException exception) {
+            log.error("Could not start the isolated demo application", exception);
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            FintraxUI.configureDialog(alert);
+            alert.setTitle(I18n.get("settings.demo.launch.failed.title"));
+            alert.setHeaderText(I18n.get("settings.demo.launch.failed.title"));
+            alert.setContentText(I18n.get("settings.demo.launch.failed.message", exception.getMessage()));
+            alert.initOwner(rootPane.getScene().getWindow());
+            alert.showAndWait();
         }
     }
 

@@ -121,4 +121,23 @@ class FintraxPropertiesTest {
         assertTrue(properties.startupWarning().isPresent());
         assertFalse(Files.exists(backupPath));
     }
+
+    @Test
+    void demoProfileFailsClosedWhenItsConfigurationCannotBeRead() throws Exception {
+        Path propertiesFile = Files.createDirectory(tempDir.resolve("demo.properties"));
+
+        assertThrows(IllegalStateException.class, () -> new FintraxProperties(
+                propertiesFile, tempDir.resolve("demo-data"), tempDir.resolve("demo-backups"),
+                null, null, true));
+        assertFalse(Files.exists(tempDir.resolve("demo-data")));
+    }
+
+    @Test
+    void demoProfileFailsClosedWhenBackupLocationIsUnavailable() {
+        Path storagePath = tempDir.resolve("demo-data");
+
+        assertThrows(IllegalStateException.class, () -> new FintraxProperties(
+                tempDir.resolve("demo.properties"), storagePath, storagePath.resolve("nested-backups"),
+                null, null, true));
+    }
 }

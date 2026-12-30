@@ -14,7 +14,7 @@
 <BorderPane fx:id="rootPane" xmlns:fx="http://javafx.com/fxml" fx:controller="org.fintrax.ui.controller.MainController">
     <top>
         <HBox fx:id="demoBanner" alignment="CENTER_RIGHT" styleClass="demo-banner">
-            <Label fx:id="demoIndicator" text="Demo" styleClass="demo-indicator"/>
+            <Label fx:id="demoIndicator" text="%demo.banner" styleClass="demo-indicator"/>
         </HBox>
     </top>
     <left>

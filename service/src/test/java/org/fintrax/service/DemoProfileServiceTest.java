@@ -67,6 +67,40 @@ class DemoProfileServiceTest {
     }
 
     @Test
+    void restoresSeedWhenInitializedDemoProfileHasSeededAccountsButNoTransactions() {
+        InMemoryPersistence persistence = new InMemoryPersistence();
+        DemoProfileService profile = demoProfile(persistence);
+        profile.initializeIfNeeded();
+        DataRoot root = persistence.root();
+        root.getTransactions().clear();
+        persistence.save(root.getTransactions());
+
+        profile.initializeIfNeeded();
+
+        assertEquals(2, root.getAccounts().size());
+        assertTrue(root.getTransactions().size() >= 150);
+        assertTrue(root.getDemoProfileState().isInitialized());
+        assertFalse(root.getDemoProfileState().isReseedPending());
+    }
+
+    @Test
+    void reseedsPartialDemoProfileBeforeMarkingExistingDataInitialized() {
+        InMemoryPersistence persistence = new InMemoryPersistence();
+        DemoProfileService profile = demoProfile(persistence);
+        profile.initializeIfNeeded();
+        DataRoot root = persistence.root();
+        root.getTransactions().clear();
+        root.getDemoProfileState().setInitialized(false);
+
+        profile.initializeIfNeeded();
+
+        assertEquals(2, root.getAccounts().size());
+        assertTrue(root.getTransactions().size() >= 150);
+        assertTrue(root.getDemoProfileState().isInitialized());
+        assertFalse(root.getDemoProfileState().isReseedPending());
+    }
+
+    @Test
     void seedsRestaurantTransactionsWithMatchingCategoryAndLabel() {
         InMemoryPersistence persistence = new InMemoryPersistence();
         DemoProfileService profile = demoProfile(persistence);
