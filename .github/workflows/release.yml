@@ -70,7 +70,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.value }}
         shell: bash
-        run: ./gradlew ":app:${{ matrix.task }}" "-Pversion=$VERSION"
+        run: ./gradlew ":app:${{ matrix.task }}" :app:compileTestJava "-Pversion=$VERSION"
 
       - name: Stage release asset
         id: stage
@@ -157,6 +157,7 @@ jobs:
             -CurrentPackage "$(cygpath -aw "release-assets/$ASSET")" \
             -PreviousPackage "$previous" \
             -WorkDirectory "$(cygpath -aw "$RUNNER_TEMP/fintrax-smoke-$VERSION")" \
+            -TestClassesDirectory "$(cygpath -aw "$GITHUB_WORKSPACE/app/build/classes/java/test")" \
             -Version "$VERSION"
 
       - name: Smoke-test macOS package
@@ -173,7 +174,8 @@ jobs:
             previous="$PREVIOUS_PACKAGE"
           fi
           bash packaging/smoke/macos.sh \
-            "release-assets/$ASSET" "$previous" "$RUNNER_TEMP/fintrax-smoke-$VERSION"
+            "release-assets/$ASSET" "$previous" "$RUNNER_TEMP/fintrax-smoke-$VERSION" \
+            "$GITHUB_WORKSPACE/app/build/classes/java/test"
 
       - name: Smoke-test Linux AppImage
         if: matrix.target == 'linux-x64'
@@ -188,7 +190,8 @@ jobs:
             previous="$PREVIOUS_PACKAGE"
           fi
           bash packaging/smoke/linux.sh \
-            "release-assets/$ASSET" "$previous" "$RUNNER_TEMP/fintrax-smoke-$VERSION"
+            "release-assets/$ASSET" "$previous" "$RUNNER_TEMP/fintrax-smoke-$VERSION" \
+            "$GITHUB_WORKSPACE/app/build/classes/java/test"
 
       - name: Upload validated release asset
         if: startsWith(github.ref, 'refs/tags/v')

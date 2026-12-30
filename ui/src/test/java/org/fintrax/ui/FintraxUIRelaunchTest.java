@@ -25,7 +25,9 @@ class FintraxUIRelaunchTest {
     @Test
     void demoRelaunchDropsNormalProfileOverridesAndAddsOneShotFlag() {
         List<String> arguments = FintraxUI.demoRelaunchArguments(new String[]{
+                "-Dfintrax.config.path=/personal/config.properties",
                 "-Dfintrax.storage.path=/personal/data",
+                "-Dfintrax.backup.path=/personal/backups",
                 "org.fintrax.app.FintraxApplication",
                 "--spring.main.banner-mode=off",
                 "--fintrax.config.path", "/personal/config.properties",

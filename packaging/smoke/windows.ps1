@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory = $true)][string]$CurrentPackage,
     [Parameter(Mandatory = $false)][string]$PreviousPackage,
     [Parameter(Mandatory = $true)][string]$WorkDirectory,
+    [Parameter(Mandatory = $true)][string]$TestClassesDirectory,
     [Parameter(Mandatory = $true)][string]$Version
 )
 
@@ -17,22 +18,31 @@ $configurationSentinel = Join-Path $profileFintrax 'fintrax.properties'
 $demoDataSentinel = Join-Path $profileDemo 'data\installation-data-sentinel'
 $demoBackupSentinel = Join-Path $profileDemo 'backups\installation-backup-sentinel'
 $demoConfigurationSentinel = Join-Path $profileDemo 'fintrax.properties'
+$smokeConfigurationSentinel = Join-Path $smokeHome '.fintrax\fintrax.properties'
+$smokeDataSentinel = Join-Path $smokeHome '.fintrax\data\demo-isolation-sentinel'
+$smokeBackupSentinel = Join-Path $smokeHome '.fintrax\backups\demo-isolation-sentinel'
 
 if ((Test-Path -LiteralPath $profileFintrax) -or (Test-Path -LiteralPath $profileDemo)) {
     throw "Refusing to modify existing profile data: $profileFintrax or $profileDemo"
+}
+if (Test-Path -LiteralPath $smokeHome) {
+    throw "Refusing to modify existing isolated smoke home: $smokeHome"
 }
 
 try {
 New-Item -ItemType Directory -Force -Path (Split-Path $dataSentinel), (Split-Path $backupSentinel), `
     (Split-Path $demoDataSentinel), (Split-Path $demoBackupSentinel), (Join-Path $smokeHome '.fintrax'), `
-    $isolated, $smokeHome | Out-Null
-New-Item -ItemType File -Force -Path (Join-Path $smokeHome '.fintrax/fintrax.properties') | Out-Null
+    (Split-Path $smokeDataSentinel), (Split-Path $smokeBackupSentinel), $isolated | Out-Null
 Set-Content -NoNewline -Path $dataSentinel -Value 'existing data must survive package lifecycle'
 Set-Content -NoNewline -Path $backupSentinel -Value 'existing backup must survive package lifecycle'
 Set-Content -NoNewline -Path $configurationSentinel -Value 'smoke.sentinel=existing configuration must survive package lifecycle'
 Set-Content -NoNewline -Path $demoDataSentinel -Value 'existing demo data must survive package lifecycle'
 Set-Content -NoNewline -Path $demoBackupSentinel -Value 'existing demo backup must survive package lifecycle'
 Set-Content -NoNewline -Path $demoConfigurationSentinel -Value 'smoke.sentinel=existing demo configuration must survive package lifecycle'
+Set-Content -NoNewline -Path $smokeConfigurationSentinel `
+    -Value 'smoke.sentinel=isolated demo launch and reset must preserve personal configuration'
+Set-Content -NoNewline -Path $smokeDataSentinel -Value 'personal data sentinel'
+Set-Content -NoNewline -Path $smokeBackupSentinel -Value 'personal backup sentinel'
 
 function Assert-ExistingData {
     if ((Get-Content -Raw -Path $dataSentinel) -ne 'existing data must survive package lifecycle') {
@@ -58,6 +68,19 @@ function Assert-ExistingData {
     }
     if (@(Get-ChildItem -LiteralPath $profileDemo -File -Recurse).Count -ne 3) {
         throw 'Package lifecycle changed files in the existing demo profile.'
+    }
+}
+
+function Assert-SmokePersonalData {
+    if ((Get-Content -Raw -Path $smokeConfigurationSentinel) -ne
+        'smoke.sentinel=isolated demo launch and reset must preserve personal configuration') {
+        throw 'Demo launch or reset changed the isolated personal configuration.'
+    }
+    if ((Get-Content -Raw -Path $smokeDataSentinel) -ne 'personal data sentinel') {
+        throw 'Demo launch or reset changed isolated personal data.'
+    }
+    if ((Get-Content -Raw -Path $smokeBackupSentinel) -ne 'personal backup sentinel') {
+        throw 'Demo launch or reset changed isolated personal backups.'
     }
 }
 
@@ -117,6 +140,7 @@ function Get-FintraxInstallation($entry) {
             (Test-Path -LiteralPath $runtimeLibrary -PathType Leaf)) {
             return [pscustomobject]@{
                 Launcher = $candidate
+                ApplicationDirectory = (Join-Path $installRoot 'app')
                 RuntimeDirectory = $runtimeDirectory
                 RuntimeRelease = $runtimeRelease
             }
@@ -171,6 +195,49 @@ function Start-FintraxSmoke($launcher) {
     }
 }
 
+function Start-FintraxDemoSmoke($launcher) {
+    $env:JAVA_TOOL_OPTIONS = "-Duser.home=$smokeHome"
+    try {
+        $process = Start-Process -FilePath $launcher -ArgumentList @('--demo') -PassThru `
+            -RedirectStandardOutput (Join-Path $WorkDirectory 'demo-launch.stdout.log') `
+            -RedirectStandardError (Join-Path $WorkDirectory 'demo-launch.stderr.log')
+        Start-Sleep -Seconds 20
+        $process.Refresh()
+        if ($process.HasExited) {
+            Get-Content (Join-Path $WorkDirectory 'demo-launch.stdout.log')
+            Get-Content (Join-Path $WorkDirectory 'demo-launch.stderr.log')
+            throw "Fintrax demo launcher exited during smoke launch with code $($process.ExitCode)."
+        }
+        & taskkill.exe /PID $process.Id /T /F | Out-Null
+    } finally {
+        Remove-Item Env:\JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue
+    }
+}
+
+function Invoke-PackagedDemoResetSmoke($installation) {
+    $java = Join-Path $runtimeDirectory 'bin\java.exe'
+    $classPath = "$($installation.ApplicationDirectory)\*;$TestClassesDirectory"
+    $environmentNames = @(
+        'FINTRAX_CONFIG_PATH', 'FINTRAX_STORAGE_PATH', 'FINTRAX_BACKUP_PATH',
+        'JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS'
+    )
+    $savedEnvironment = @{}
+    foreach ($name in $environmentNames) {
+        $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
+    try {
+        & $java "-Duser.home=$smokeHome" '-cp' $classPath 'org.fintrax.app.PackagedDemoResetSmoke'
+        if ($LASTEXITCODE -ne 0) {
+            throw "Packaged demo reset smoke failed with exit code $LASTEXITCODE."
+        }
+    } finally {
+        foreach ($name in $environmentNames) {
+            [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process')
+        }
+    }
+}
+
 if ($PreviousPackage) {
     Install-Package $PreviousPackage
     if ($null -eq (Get-FintraxUninstallEntry '0.0.0')) {
@@ -198,9 +265,21 @@ if ($runtimeMetadata -notmatch 'JAVA_VERSION="21[."]') {
 Write-Output "Using bundled Java runtime: $runtimeDirectory"
 Start-FintraxSmoke $launcher
 Assert-ExistingData
+Assert-SmokePersonalData
+Start-FintraxDemoSmoke $launcher
+Assert-SmokePersonalData
+if (-not (Test-Path -LiteralPath (Join-Path $smokeHome '.fintrax-demo\fintrax.properties'))) {
+    throw 'Packaged demo launch did not create its isolated configuration.'
+}
+if (@(Get-ChildItem -LiteralPath (Join-Path $smokeHome '.fintrax-demo\data') -File -Recurse).Count -eq 0) {
+    throw 'Packaged demo launch did not create isolated store data.'
+}
+Invoke-PackagedDemoResetSmoke $installation
+Assert-SmokePersonalData
 
 Uninstall-Fintrax $entry
 Assert-ExistingData
+Assert-SmokePersonalData
 if ($null -ne (Get-FintraxUninstallEntry)) {
     throw 'Fintrax remained registered after uninstall.'
 }

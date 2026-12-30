@@ -4,6 +4,7 @@ set -euo pipefail
 current_package=${1:?current AppImage path required}
 previous_package=${2:-}
 work_directory=${3:?smoke work directory required}
+test_classes=${4:?packaged smoke test classes required}
 
 profile_home=${HOME:?runner profile path required}
 smoke_home="$work_directory/home"
@@ -17,9 +18,16 @@ configuration_sentinel="$profile_fintrax/fintrax.properties"
 demo_data_sentinel="$profile_demo/data/installation-data-sentinel"
 demo_backup_sentinel="$profile_demo/backups/installation-backup-sentinel"
 demo_configuration_sentinel="$profile_demo/fintrax.properties"
+smoke_configuration_sentinel="$smoke_home/.fintrax/fintrax.properties"
+smoke_data_sentinel="$smoke_home/.fintrax/data/demo-isolation-sentinel"
+smoke_backup_sentinel="$smoke_home/.fintrax/backups/demo-isolation-sentinel"
 
 if [[ -e "$profile_fintrax" || -e "$profile_demo" ]]; then
     echo "Refusing to modify existing profile data: $profile_fintrax or $profile_demo" >&2
+    exit 1
+fi
+if [[ -e "$smoke_home" ]]; then
+    echo "Refusing to modify existing isolated smoke home: $smoke_home" >&2
     exit 1
 fi
 
@@ -32,15 +40,18 @@ cleanup_profile() {
 trap cleanup_profile EXIT
 
 mkdir -p "$(dirname "$data_sentinel")" "$(dirname "$backup_sentinel")" \
-    "$(dirname "$demo_data_sentinel")" "$(dirname "$demo_backup_sentinel")" "$isolated" "$smoke_home"
-mkdir -p "$smoke_home/.fintrax"
-touch "$smoke_home/.fintrax/fintrax.properties"
+    "$(dirname "$demo_data_sentinel")" "$(dirname "$demo_backup_sentinel")" "$isolated" \
+    "$(dirname "$smoke_data_sentinel")" "$(dirname "$smoke_backup_sentinel")"
 printf 'existing data must survive package lifecycle\n' > "$data_sentinel"
 printf 'existing backup must survive package lifecycle\n' > "$backup_sentinel"
 printf 'smoke.sentinel=existing configuration must survive package lifecycle\n' > "$configuration_sentinel"
 printf 'existing demo data must survive package lifecycle\n' > "$demo_data_sentinel"
 printf 'existing demo backup must survive package lifecycle\n' > "$demo_backup_sentinel"
 printf 'smoke.sentinel=existing demo configuration must survive package lifecycle\n' > "$demo_configuration_sentinel"
+printf 'smoke.sentinel=isolated demo launch and reset must preserve personal configuration\n' \
+    > "$smoke_configuration_sentinel"
+printf 'personal data sentinel\n' > "$smoke_data_sentinel"
+printf 'personal backup sentinel\n' > "$smoke_backup_sentinel"
 
 verify_existing_data() {
     grep -Fxq 'existing data must survive package lifecycle' "$data_sentinel"
@@ -51,6 +62,13 @@ verify_existing_data() {
     grep -Fxq 'existing demo backup must survive package lifecycle' "$demo_backup_sentinel"
     grep -Fxq 'smoke.sentinel=existing demo configuration must survive package lifecycle' "$demo_configuration_sentinel"
     [[ $(find "$profile_demo" -type f | wc -l | tr -d '[:space:]') == 3 ]]
+}
+
+verify_smoke_personal_data() {
+    grep -Fxq 'smoke.sentinel=isolated demo launch and reset must preserve personal configuration' \
+        "$smoke_configuration_sentinel"
+    grep -Fxq 'personal data sentinel' "$smoke_data_sentinel"
+    grep -Fxq 'personal backup sentinel' "$smoke_backup_sentinel"
 }
 
 if [[ -n "$previous_package" ]]; then
@@ -83,6 +101,48 @@ if [[ $launch_status -ne 124 ]]; then
 fi
 
 verify_existing_data
+verify_smoke_personal_data
+
+demo_log_file="$work_directory/demo-launch.log"
+set +e
+HOME="$smoke_home" \
+JAVA_TOOL_OPTIONS="-Duser.home=$smoke_home" \
+APPIMAGE_EXTRACT_AND_RUN=1 \
+    timeout --kill-after=5s 30s xvfb-run --auto-servernum "$installed_package" --demo \
+    > "$demo_log_file" 2>&1
+demo_launch_status=$?
+set -e
+if [[ $demo_launch_status -ne 124 ]]; then
+    cat "$demo_log_file" >&2
+    echo "Fintrax AppImage demo did not remain running during smoke launch (exit $demo_launch_status)" >&2
+    exit 1
+fi
+verify_smoke_personal_data
+test -s "$smoke_home/.fintrax-demo/fintrax.properties"
+test -d "$smoke_home/.fintrax-demo/data"
+test -d "$smoke_home/.fintrax-demo/backups"
+find "$smoke_home/.fintrax-demo/data" -type f -print -quit | grep -q .
+
+extract_directory="$work_directory/appimage-extracted"
+mkdir -p "$extract_directory"
+(cd "$extract_directory" && "$installed_package" --appimage-extract > "$work_directory/extract.log" 2>&1)
+app_image_root="$extract_directory/squashfs-root"
+app_lib="$app_image_root/lib/app"
+runtime_java="$app_image_root/lib/runtime/bin/java"
+test -x "$runtime_java"
+test -d "$app_lib"
+test -f "$test_classes/org/fintrax/app/PackagedDemoResetSmoke.class"
+if ! env -u FINTRAX_CONFIG_PATH -u FINTRAX_STORAGE_PATH -u FINTRAX_BACKUP_PATH \
+    -u JAVA_TOOL_OPTIONS -u JDK_JAVA_OPTIONS -u _JAVA_OPTIONS \
+    HOME="$smoke_home" "$runtime_java" "-Duser.home=$smoke_home" \
+    -cp "$app_lib/*:$test_classes" org.fintrax.app.PackagedDemoResetSmoke \
+    > "$work_directory/demo-reset.log" 2>&1; then
+    cat "$work_directory/demo-reset.log" >&2
+    exit 1
+fi
+verify_smoke_personal_data
+
 rm "$installed_package"
 verify_existing_data
+verify_smoke_personal_data
 echo "Linux x64 AppImage install/replace/launch/remove smoke check passed"
