@@ -7,12 +7,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PersonalProfileFootprintTest {
     @TempDir
@@ -126,6 +130,46 @@ class PersonalProfileFootprintTest {
         assertEquals("--demo", demoArguments[1]);
         assertEquals("--spring.main.banner-mode=off", nextRegularLaunch[0]);
         assertEquals("--fintrax.demo=false", FintraxSpringBootstrap.prepareArguments(nextRegularLaunch)[1]);
+    }
+
+    @Test
+    void explicitDemoLaunchFailsClosedWhenPersonalFootprintCannotBeChecked() {
+        String previousUserHome = System.getProperty("user.home");
+        String previousStoragePath = System.getProperty("fintrax.storage.path");
+        System.setProperty("user.home", home.toString());
+        System.setProperty("fintrax.storage.path", "\0");
+        try {
+            List<String> errors = new ArrayList<>();
+            assertNull(FintraxApplication.resolveStartupArguments(new String[]{"--demo"}, errors::add));
+            assertEquals(1, errors.size());
+            assertTrue(errors.get(0).contains("could not safely check for personal data"));
+        } finally {
+            restoreProperty("user.home", previousUserHome);
+            restoreProperty("fintrax.storage.path", previousStoragePath);
+        }
+    }
+
+    @Test
+    void explicitDemoLaunchChecksFootprintWithoutRedirectingToPersonalProfile() throws IOException {
+        String previousUserHome = System.getProperty("user.home");
+        Path personalConfig = home.resolve(".fintrax/fintrax.properties");
+        Files.createDirectories(personalConfig.getParent());
+        Files.createFile(personalConfig);
+        System.setProperty("user.home", home.toString());
+        try {
+            assertArrayEquals(new String[]{"--demo"},
+                    FintraxApplication.resolveStartupArguments(new String[]{"--demo"}, ignored -> { }));
+        } finally {
+            restoreProperty("user.home", previousUserHome);
+        }
+    }
+
+    private static void restoreProperty(String key, String value) {
+        if (value == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, value);
+        }
     }
 
     private PersonalProfileFootprint.Footprint find(String[] args, Map<String, String> properties,

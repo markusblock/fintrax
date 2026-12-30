@@ -13,6 +13,7 @@ import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.function.Consumer;
 
 @Slf4j
 public final class FintraxApplication {
@@ -62,19 +63,15 @@ public final class FintraxApplication {
     }
 
     private static boolean isDemoLaunch(String[] args) {
-        return isDemoFlagPresent(args);
-    }
-
-    private static boolean isDemoFlagPresent(String[] args) {
-        return Arrays.stream(args).anyMatch(argument -> "--demo".equals(argument)
-                || "--demo=true".equals(argument));
+        return FintraxSpringBootstrap.isDemoRequested(args);
     }
 
     static String[] resolveStartupArguments(String[] args) {
+        return resolveStartupArguments(args, FintraxApplication::showStartupError);
+    }
+
+    static String[] resolveStartupArguments(String[] args, Consumer<String> startupErrorHandler) {
         String[] arguments = args == null ? new String[0] : args.clone();
-        if (isDemoFlagPresent(arguments)) {
-            return arguments;
-        }
         PersonalProfileFootprint.Footprint footprint;
         try {
             Path home = Path.of(System.getProperty("user.home"));
@@ -82,9 +79,12 @@ public final class FintraxApplication {
                     home, arguments, System.getProperties(), System.getenv());
         } catch (IOException | RuntimeException exception) {
             log.error("Cannot safely check for an existing personal profile", exception);
-            showStartupError("Fintrax could not safely check for personal data. No profile was initialized.\n"
+            startupErrorHandler.accept("Fintrax could not safely check for personal data. No profile was initialized.\n"
                     + exception.getMessage());
             return null;
+        }
+        if (FintraxSpringBootstrap.isDemoRequested(arguments)) {
+            return arguments;
         }
         if (footprint != null) {
             return routeStartupArguments(arguments, true, null);
@@ -93,7 +93,7 @@ public final class FintraxApplication {
             return routeStartupArguments(arguments, false, StartupProfileChoice.show());
         } catch (RuntimeException exception) {
             log.error("Cannot show first-run profile choice", exception);
-            showStartupError("Fintrax could not show the profile choice. No profile was initialized.");
+            startupErrorHandler.accept("Fintrax could not show the profile choice. No profile was initialized.");
             return null;
         }
     }

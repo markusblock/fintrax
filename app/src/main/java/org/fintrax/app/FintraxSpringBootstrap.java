@@ -39,7 +39,7 @@ public class FintraxSpringBootstrap {
         return appendDemoDisabled(arguments);
     }
 
-    private static boolean isDemoRequested(String[] arguments) {
+    static boolean isDemoRequested(String[] arguments) {
         return Arrays.stream(arguments)
                 .anyMatch(argument -> "--demo".equals(argument) || "--demo=true".equals(argument));
     }

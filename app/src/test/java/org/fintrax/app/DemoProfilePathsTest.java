@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -30,6 +31,31 @@ class DemoProfilePathsTest {
         createSymbolicLink(personalData, home.resolve(".fintrax-demo/data"));
 
         assertThrows(IllegalStateException.class, () -> DemoProfilePaths.validate(home));
+    }
+
+    @Test
+    void rejectsPersonalStorageConfiguredInsideDemoProfile() throws IOException {
+        Path personalConfig = home.resolve(".fintrax/fintrax.properties");
+        writeProperties(personalConfig, "fintrax.storage.path", home.resolve(".fintrax-demo/data"));
+
+        assertThrows(IllegalStateException.class, () -> DemoProfilePaths.validate(home));
+    }
+
+    @Test
+    void rejectsLegacyPersonalBackupConfiguredInsideDemoProfile() throws IOException {
+        Path legacyConfig = home.resolve(".fintrax/backup.properties");
+        writeProperties(legacyConfig, "destination", home.resolve(".fintrax-demo/backups"));
+
+        assertThrows(IllegalStateException.class, () -> DemoProfilePaths.validate(home));
+    }
+
+    private static void writeProperties(Path file, String key, Path value) throws IOException {
+        Files.createDirectories(file.getParent());
+        Properties properties = new Properties();
+        properties.setProperty(key, value.toString());
+        try (var output = Files.newOutputStream(file)) {
+            properties.store(output, null);
+        }
     }
 
     private static void createSymbolicLink(Path link, Path target) throws IOException {
