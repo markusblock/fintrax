@@ -85,23 +85,35 @@ verify_smoke_personal_data() {
 terminate_smoke_processes() {
     local process_ids
     process_ids=$("$JAVA_HOME/bin/jps" -lv 2>/dev/null \
-        | awk 'index($0, "-Dfintrax.demo.smoke=true") > 0 {print $1}' || true)
-    if [[ -n "$process_ids" ]]; then
-        while read -r process_id; do
-            [[ -z "$process_id" ]] || kill -TERM "$process_id" 2>/dev/null || true
-        done <<< "$process_ids"
-        for _ in {1..10}; do
-            process_ids=$("$JAVA_HOME/bin/jps" -lv 2>/dev/null \
-                | awk 'index($0, "-Dfintrax.demo.smoke=true") > 0 {print $1}' || true)
-            [[ -n "$process_ids" ]] || break
-            sleep 1
-        done
-        process_ids=$("$JAVA_HOME/bin/jps" -lv 2>/dev/null \
-            | awk 'index($0, "-Dfintrax.demo.smoke=true") > 0 {print $1}' || true)
-        while read -r process_id; do
-            [[ -z "$process_id" ]] || kill -KILL "$process_id" 2>/dev/null || true
-        done <<< "$process_ids"
+        | awk '$2 == "org.fintrax.app.FintraxApplication" || index($0, "-Dfintrax.demo.smoke=true") > 0 {print $1}' || true)
+    if [[ -z "$process_ids" ]]; then
+        echo "No packaged Fintrax JVM found; jps output:" >&2
+        "$JAVA_HOME/bin/jps" -lv >&2 || true
+        return 1
     fi
+    echo "Stopping packaged Fintrax JVM(s): $process_ids" >&2
+    while read -r process_id; do
+        [[ -z "$process_id" ]] || kill -TERM "$process_id" 2>/dev/null || true
+    done <<< "$process_ids"
+    for _ in {1..10}; do
+        process_ids=$("$JAVA_HOME/bin/jps" -lv 2>/dev/null \
+            | awk '$2 == "org.fintrax.app.FintraxApplication" || index($0, "-Dfintrax.demo.smoke=true") > 0 {print $1}' || true)
+        [[ -n "$process_ids" ]] || return 0
+        sleep 1
+    done
+    process_ids=$("$JAVA_HOME/bin/jps" -lv 2>/dev/null \
+        | awk '$2 == "org.fintrax.app.FintraxApplication" || index($0, "-Dfintrax.demo.smoke=true") > 0 {print $1}' || true)
+    while read -r process_id; do
+        [[ -z "$process_id" ]] || kill -KILL "$process_id" 2>/dev/null || true
+    done <<< "$process_ids"
+    for _ in {1..5}; do
+        process_ids=$("$JAVA_HOME/bin/jps" -lv 2>/dev/null \
+            | awk '$2 == "org.fintrax.app.FintraxApplication" || index($0, "-Dfintrax.demo.smoke=true") > 0 {print $1}' || true)
+        [[ -n "$process_ids" ]] || return 0
+        sleep 1
+    done
+    echo "Packaged Fintrax JVM did not stop after SIGKILL: $process_ids" >&2
+    return 1
 }
 
 install_dmg_app() {

@@ -1,8 +1,10 @@
 package org.fintrax.app;
 
+import org.fintrax.service.DemoProfileService;
 import org.fintrax.service.PersistenceService;
 import org.fintrax.service.ResetService;
 import org.fintrax.store.DataRoot;
+import org.fintrax.store.FintraxProperties;
 import org.fintrax.store.ResetGroup;
 import org.springframework.context.ConfigurableApplicationContext;
 
@@ -24,6 +26,7 @@ public final class PackagedDemoResetSmoke {
         String[] previousOverrides = clearProfilePathOverrides();
         try {
             try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start("--demo")) {
+                requireDemoMode(context, "initial demo launch");
                 requireSeeded(context.getBean(PersistenceService.class).root(), "initial demo launch");
                 context.getBean(ResetService.class).reset(SEED_GROUPS);
                 if (!context.getBean(PersistenceService.class).root().getDemoProfileState().isReseedPending()) {
@@ -31,6 +34,7 @@ public final class PackagedDemoResetSmoke {
                 }
             }
             try (ConfigurableApplicationContext context = FintraxSpringBootstrap.start("--demo")) {
+                requireDemoMode(context, "demo reset and reseed");
                 requireSeeded(context.getBean(PersistenceService.class).root(), "demo reset and reseed");
             }
         } finally {
@@ -60,10 +64,23 @@ public final class PackagedDemoResetSmoke {
         }
     }
 
+    private static void requireDemoMode(ConfigurableApplicationContext context, String operation) {
+        boolean propertiesDemoMode = context.getBean(FintraxProperties.class).isDemoMode();
+        boolean serviceDemoMode = context.getBean(DemoProfileService.class).isDemoMode();
+        if (!propertiesDemoMode || !serviceDemoMode) {
+            throw new IllegalStateException("Demo mode was not enabled after " + operation
+                    + " (properties=" + propertiesDemoMode + ", service=" + serviceDemoMode + ")");
+        }
+    }
+
     private static void requireSeeded(DataRoot root, String operation) {
         if (root.getAccounts().isEmpty() || root.getTransactions().isEmpty()
                 || root.getDemoProfileState().isReseedPending()) {
-            throw new IllegalStateException("Demo profile was not seeded after " + operation);
+            throw new IllegalStateException("Demo profile was not seeded after " + operation
+                    + " (accounts=" + root.getAccounts().size()
+                    + ", transactions=" + root.getTransactions().size()
+                    + ", initialized=" + root.getDemoProfileState().isInitialized()
+                    + ", reseedPending=" + root.getDemoProfileState().isReseedPending() + ")");
         }
     }
 }

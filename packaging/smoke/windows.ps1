@@ -224,7 +224,10 @@ function Invoke-PackagedDemoResetSmoke($installation) {
     $savedEnvironment = @{}
     foreach ($name in $environmentNames) {
         $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
-        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+        Remove-Item -LiteralPath "Env:\$name" -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath "Env:\$name") {
+            throw "Could not remove inherited process environment variable $name."
+        }
     }
     try {
         & $java "-Duser.home=$smokeHome" '-cp' $classPath 'org.fintrax.app.PackagedDemoResetSmoke'
@@ -233,7 +236,11 @@ function Invoke-PackagedDemoResetSmoke($installation) {
         }
     } finally {
         foreach ($name in $environmentNames) {
-            [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process')
+            if ($null -eq $savedEnvironment[$name]) {
+                Remove-Item -LiteralPath "Env:\$name" -ErrorAction SilentlyContinue
+            } else {
+                Set-Item -LiteralPath "Env:\$name" -Value $savedEnvironment[$name]
+            }
         }
     }
 }
