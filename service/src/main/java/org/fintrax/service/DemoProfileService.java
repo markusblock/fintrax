@@ -70,24 +70,43 @@ public class DemoProfileService implements ApplicationRunner {
 
         DataRoot root = persistence.root();
         DemoProfileState state = root.getDemoProfileState();
+        if (!state.isReseedPending() && hasSeededAccountsWithoutTransactions(root)) {
+            seedProfile(root, state);
+            saveProfile(root);
+            return;
+        }
         if (state.isInitialized() && !state.isReseedPending()) {
             restoreMissingAccounts(root);
-            persistence.save(root.getBanks());
-            persistence.save(root.getAccounts());
+            saveProfile(root);
             return;
         }
         if (!state.isReseedPending() && hasExistingProfileData(root)) {
             state.setInitialized(true);
-            persistence.save(root);
-            persistence.save(root.getBanks());
-            persistence.save(root.getAccounts());
+            saveProfile(root);
             return;
         }
 
         seedProfile(root, state);
+        saveProfile(root);
+    }
+
+    private void saveProfile(DataRoot root) {
         persistence.save(root);
         persistence.save(root.getBanks());
         persistence.save(root.getAccounts());
+    }
+
+    private boolean hasSeededAccountsWithoutTransactions(DataRoot root) {
+        if (!root.getTransactions().isEmpty() || root.getAccounts().size() != seedConfig.getAccounts().size()) {
+            return false;
+        }
+        Set<Long> expectedAccountIds = seedConfig.getAccounts().stream()
+                .map(DemoSeedConfig.AccountConfig::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        Set<Long> existingAccountIds = root.getAccounts().stream()
+                .map(BankAccount::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        return existingAccountIds.equals(expectedAccountIds);
     }
 
     public FeedBatch nextBatch(BankAccount account, LocalDateTime syncTime) {
