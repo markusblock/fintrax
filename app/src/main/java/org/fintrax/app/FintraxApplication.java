@@ -78,7 +78,9 @@ public final class FintraxApplication {
 
     static String[] resolveStartupArguments(String[] args, Consumer<String> startupErrorHandler,
                                             Supplier<StartupProfileChoice.Selection> choiceProvider) {
-        I18n.setLocale(Locale.getDefault());
+        Locale startupLocale = "de".equalsIgnoreCase(Locale.getDefault().getLanguage())
+                ? Locale.GERMAN : Locale.ENGLISH;
+        I18n.setLocale(startupLocale);
         String[] arguments = args == null ? new String[0] : args.clone();
         PersonalProfileFootprint.Footprint footprint;
         try {
