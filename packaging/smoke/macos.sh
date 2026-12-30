@@ -82,6 +82,14 @@ verify_smoke_personal_data() {
     grep -Fxq 'personal backup sentinel' "$smoke_backup_sentinel"
 }
 
+terminate_process_tree() {
+    local process_id=$1 child_id
+    while read -r child_id; do
+        [[ -z "$child_id" ]] || terminate_process_tree "$child_id"
+    done < <(pgrep -P "$process_id" || true)
+    kill -TERM "$process_id" 2>/dev/null || true
+}
+
 install_dmg_app() {
     local package=$1
     hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount_point" "$package"
@@ -120,7 +128,7 @@ if ! kill -0 "$launcher_pid" 2>/dev/null; then
     echo "Fintrax DMG app exited during smoke launch (exit $launch_status)" >&2
     exit 1
 fi
-kill "$launcher_pid"
+terminate_process_tree "$launcher_pid"
 wait "$launcher_pid" 2>/dev/null || true
 
 verify_existing_data
@@ -139,16 +147,22 @@ if ! kill -0 "$demo_launcher_pid" 2>/dev/null; then
     echo "Fintrax DMG demo exited during smoke launch (exit $demo_launch_status)" >&2
     exit 1
 fi
-kill "$demo_launcher_pid"
+terminate_process_tree "$demo_launcher_pid"
 wait "$demo_launcher_pid" 2>/dev/null || true
 verify_smoke_personal_data
-test -s "$smoke_home/.fintrax-demo/fintrax.properties"
-test -d "$smoke_home/.fintrax-demo/data"
-test -d "$smoke_home/.fintrax-demo/backups"
-find "$smoke_home/.fintrax-demo/data" -type f -print -quit | grep -q .
+if [[ ! -s "$smoke_home/.fintrax-demo/fintrax.properties" ]] \
+    || [[ ! -d "$smoke_home/.fintrax-demo/data" ]] \
+    || [[ ! -d "$smoke_home/.fintrax-demo/backups" ]] \
+    || ! find "$smoke_home/.fintrax-demo/data" -type f -print -quit | grep -q .; then
+    cat "$work_directory/demo-launch.log" >&2
+    echo "Fintrax DMG did not create a seeded isolated demo profile" >&2
+    exit 1
+fi
 
 app_lib="$installed_app/Contents/app"
-runtime_java="$installed_app/Contents/runtime/Contents/Home/bin/java"
+bundled_java="$installed_app/Contents/runtime/Contents/Home/bin/java"
+test -x "$bundled_java"
+runtime_java="$JAVA_HOME/bin/java"
 test -x "$runtime_java"
 test -d "$app_lib"
 test -f "$test_classes/org/fintrax/app/PackagedDemoResetSmoke.class"

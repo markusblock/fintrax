@@ -42,7 +42,7 @@
                 </GridPane>
                 </VBox>
 
-                <VBox fx:id="demoProfileCard" styleClass="settings-card">
+                <VBox fx:id="demoProfileCard" styleClass="demo-settings-card">
                     <HBox spacing="8" alignment="CENTER_LEFT">
                         <FontIcon iconLiteral="fth-eye" iconSize="17"/>
                         <Label text="%settings.demo.section" styleClass="section-heading"/>

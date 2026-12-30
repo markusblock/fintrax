@@ -2,6 +2,7 @@ package org.fintrax.app;
 
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.store.storage.exceptions.StorageException;
+import org.fintrax.config.I18n;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.fintrax.store.FintraxProperties;
 import org.fintrax.store.StorageAlreadyInUseException;
@@ -13,7 +14,9 @@ import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 @Slf4j
 public final class FintraxApplication {
@@ -28,8 +31,7 @@ public final class FintraxApplication {
         } catch (RuntimeException exception) {
             if (isDemoLaunch(launchArgs)) {
                 log.error("Demo profile could not be initialized safely", exception);
-                showStartupError("Demo profile could not be initialized safely. Personal data was not opened.\n"
-                        + exception.getMessage());
+                showStartupError(I18n.get("startup.profile.error.demo", exception.getMessage()));
                 System.exit(1);
                 return;
             }
@@ -71,6 +73,12 @@ public final class FintraxApplication {
     }
 
     static String[] resolveStartupArguments(String[] args, Consumer<String> startupErrorHandler) {
+        return resolveStartupArguments(args, startupErrorHandler, StartupProfileChoice::show);
+    }
+
+    static String[] resolveStartupArguments(String[] args, Consumer<String> startupErrorHandler,
+                                            Supplier<StartupProfileChoice.Selection> choiceProvider) {
+        I18n.setLocale(Locale.getDefault());
         String[] arguments = args == null ? new String[0] : args.clone();
         PersonalProfileFootprint.Footprint footprint;
         try {
@@ -79,8 +87,7 @@ public final class FintraxApplication {
                     home, arguments, System.getProperties(), System.getenv());
         } catch (IOException | RuntimeException exception) {
             log.error("Cannot safely check for an existing personal profile", exception);
-            startupErrorHandler.accept("Fintrax could not safely check for personal data. No profile was initialized.\n"
-                    + exception.getMessage());
+            startupErrorHandler.accept(I18n.get("startup.profile.error.footprint", exception.getMessage()));
             return null;
         }
         if (FintraxSpringBootstrap.isDemoRequested(arguments)) {
@@ -90,10 +97,10 @@ public final class FintraxApplication {
             return routeStartupArguments(arguments, true, null);
         }
         try {
-            return routeStartupArguments(arguments, false, StartupProfileChoice.show());
+            return routeStartupArguments(arguments, false, choiceProvider.get());
         } catch (RuntimeException exception) {
             log.error("Cannot show first-run profile choice", exception);
-            startupErrorHandler.accept("Fintrax could not show the profile choice. No profile was initialized.");
+            startupErrorHandler.accept(I18n.get("startup.profile.error.choice"));
             return null;
         }
     }
@@ -120,7 +127,7 @@ public final class FintraxApplication {
             System.err.println(message);
             return;
         }
-        JOptionPane.showMessageDialog(null, message, "Fintrax", JOptionPane.ERROR_MESSAGE);
+        JOptionPane.showMessageDialog(null, message, I18n.get("app.name"), JOptionPane.ERROR_MESSAGE);
     }
 
     static StorageAlreadyInUseException findStorageAlreadyInUseException(Throwable exception) {

@@ -1,5 +1,7 @@
 package org.fintrax.app;
 
+import org.fintrax.config.I18n;
+
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JComponent;
@@ -23,24 +25,18 @@ final class StartupProfileChoice {
     }
 
     static Selection show() {
-        boolean german = "de".equalsIgnoreCase(java.util.Locale.getDefault().getLanguage());
-        String title = german ? "Fintrax einrichten" : "Set up Fintrax";
-        String heading = german ? "Wie möchten Sie Fintrax verwenden?" : "How would you like to use Fintrax?";
-        String explanation = german
-                ? "Das Demo nutzt Beispieldaten und lässt persönliche Daten unangetastet."
-                : "Demo uses fictional sample data and leaves personal data untouched.";
-        String personalLabel = german ? "Persönliches Profil einrichten" : "Set up personal profile";
-        String demoLabel = german ? "Demo ausprobieren" : "Try demo";
-        JDialog dialog = new JDialog((java.awt.Frame) null, title, Dialog.ModalityType.APPLICATION_MODAL);
+        JDialog dialog = new JDialog((java.awt.Frame) null, I18n.get("startup.profileChoice.title"),
+                Dialog.ModalityType.APPLICATION_MODAL);
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         Selection[] selection = {Selection.CANCEL};
         JPanel content = new JPanel(new BorderLayout(0, 12));
         content.setBorder(javax.swing.BorderFactory.createEmptyBorder(16, 16, 16, 16));
         content.setPreferredSize(new Dimension(388, 160));
-        JLabel message = new JLabel("<html><b>" + heading + "</b><br><br>" + explanation + "</html>");
+        JLabel message = new JLabel("<html><b>" + I18n.get("startup.profileChoice.heading")
+                + "</b><br><br>" + I18n.get("startup.profileChoice.description") + "</html>");
         content.add(message, BorderLayout.CENTER);
 
-        JButton personal = new JButton(personalLabel);
+        JButton personal = new JButton(I18n.get("startup.profileChoice.personal"));
         ensureMinimumButtonHeight(personal);
         personal.setFont(personal.getFont().deriveFont(Font.BOLD));
         personal.setBackground(UIManager.getColor("Button.default.background"));
@@ -48,7 +44,7 @@ final class StartupProfileChoice {
             selection[0] = Selection.PERSONAL;
             dialog.dispose();
         });
-        JButton demo = new JButton(demoLabel);
+        JButton demo = new JButton(I18n.get("startup.profileChoice.demo"));
         ensureMinimumButtonHeight(demo);
         demo.addActionListener(event -> {
             selection[0] = Selection.DEMO;

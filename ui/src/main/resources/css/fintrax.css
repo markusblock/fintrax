@@ -37,6 +37,14 @@
     -fx-padding: 18;
 }
 
+.demo-settings-card {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 20;
+}
+
 .transactions-content-area {
     -fx-padding: 12;
 }

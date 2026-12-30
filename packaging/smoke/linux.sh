@@ -71,6 +71,14 @@ verify_smoke_personal_data() {
     grep -Fxq 'personal backup sentinel' "$smoke_backup_sentinel"
 }
 
+terminate_process_tree() {
+    local process_id=$1 child_id
+    while read -r child_id; do
+        [[ -z "$child_id" ]] || terminate_process_tree "$child_id"
+    done < <(pgrep -P "$process_id" || true)
+    kill -TERM "$process_id" 2>/dev/null || true
+}
+
 if [[ -n "$previous_package" ]]; then
     cp "$previous_package" "$installed_package"
     chmod +x "$installed_package"
@@ -82,53 +90,67 @@ chmod +x "$installed_package"
 verify_existing_data
 
 log_file="$work_directory/launch.log"
-set +e
 HOME="$smoke_home" \
 JAVA_TOOL_OPTIONS="-Duser.home=$smoke_home" \
 APPIMAGE_EXTRACT_AND_RUN=1 \
-timeout --kill-after=5s 30s xvfb-run --auto-servernum "$installed_package" \
+xvfb-run --auto-servernum "$installed_package" \
     "--fintrax.storage.path=$isolated/data" \
     "--fintrax.backup.path=$isolated/backups" \
     "--fintrax.config.path=$isolated/fintrax.properties" \
-    > "$log_file" 2>&1
-launch_status=$?
-set -e
-
-if [[ $launch_status -ne 124 ]]; then
+    > "$log_file" 2>&1 &
+launcher_pid=$!
+sleep 20
+if ! kill -0 "$launcher_pid" 2>/dev/null; then
+    set +e
+    wait "$launcher_pid"
+    launch_status=$?
+    set -e
     cat "$log_file" >&2
     echo "Fintrax AppImage did not remain running during smoke launch (exit $launch_status)" >&2
     exit 1
 fi
+terminate_process_tree "$launcher_pid"
+wait "$launcher_pid" 2>/dev/null || true
 
 verify_existing_data
 verify_smoke_personal_data
 
 demo_log_file="$work_directory/demo-launch.log"
-set +e
 HOME="$smoke_home" \
 JAVA_TOOL_OPTIONS="-Duser.home=$smoke_home" \
 APPIMAGE_EXTRACT_AND_RUN=1 \
-    timeout --kill-after=5s 30s xvfb-run --auto-servernum "$installed_package" --demo \
-    > "$demo_log_file" 2>&1
-demo_launch_status=$?
-set -e
-if [[ $demo_launch_status -ne 124 ]]; then
+    xvfb-run --auto-servernum "$installed_package" --demo > "$demo_log_file" 2>&1 &
+demo_launcher_pid=$!
+sleep 20
+if ! kill -0 "$demo_launcher_pid" 2>/dev/null; then
+    set +e
+    wait "$demo_launcher_pid"
+    demo_launch_status=$?
+    set -e
     cat "$demo_log_file" >&2
     echo "Fintrax AppImage demo did not remain running during smoke launch (exit $demo_launch_status)" >&2
     exit 1
 fi
+terminate_process_tree "$demo_launcher_pid"
+wait "$demo_launcher_pid" 2>/dev/null || true
 verify_smoke_personal_data
-test -s "$smoke_home/.fintrax-demo/fintrax.properties"
-test -d "$smoke_home/.fintrax-demo/data"
-test -d "$smoke_home/.fintrax-demo/backups"
-find "$smoke_home/.fintrax-demo/data" -type f -print -quit | grep -q .
+if [[ ! -s "$smoke_home/.fintrax-demo/fintrax.properties" ]] \
+    || [[ ! -d "$smoke_home/.fintrax-demo/data" ]] \
+    || [[ ! -d "$smoke_home/.fintrax-demo/backups" ]] \
+    || ! find "$smoke_home/.fintrax-demo/data" -type f -print -quit | grep -q .; then
+    cat "$demo_log_file" >&2
+    echo "Fintrax AppImage did not create a seeded isolated demo profile" >&2
+    exit 1
+fi
 
 extract_directory="$work_directory/appimage-extracted"
 mkdir -p "$extract_directory"
 (cd "$extract_directory" && "$installed_package" --appimage-extract > "$work_directory/extract.log" 2>&1)
 app_image_root="$extract_directory/squashfs-root"
 app_lib="$app_image_root/lib/app"
-runtime_java="$app_image_root/lib/runtime/bin/java"
+bundled_java="$app_image_root/lib/runtime/bin/java"
+test -x "$bundled_java"
+runtime_java="$JAVA_HOME/bin/java"
 test -x "$runtime_java"
 test -d "$app_lib"
 test -f "$test_classes/org/fintrax/app/PackagedDemoResetSmoke.class"

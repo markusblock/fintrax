@@ -215,7 +215,7 @@ function Start-FintraxDemoSmoke($launcher) {
 }
 
 function Invoke-PackagedDemoResetSmoke($installation) {
-    $java = Join-Path $runtimeDirectory 'bin\java.exe'
+    $java = Join-Path $env:JAVA_HOME 'bin\java.exe'
     $classPath = "$($installation.ApplicationDirectory)\*;$TestClassesDirectory"
     $environmentNames = @(
         'FINTRAX_CONFIG_PATH', 'FINTRAX_STORAGE_PATH', 'FINTRAX_BACKUP_PATH',

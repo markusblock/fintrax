@@ -13,6 +13,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -109,6 +110,34 @@ class PersonalProfileFootprintTest {
     }
 
     @Test
+    void startupShowsChoiceBeforeAnyProfileIsInitializedAndCancelKeepsProfilesAbsent() {
+        String previousUserHome = System.getProperty("user.home");
+        System.setProperty("user.home", home.toString());
+        try {
+            Path personalProfile = home.resolve(".fintrax");
+            Path demoProfile = home.resolve(".fintrax-demo");
+            List<String> errors = new java.util.ArrayList<>();
+
+            String[] arguments = FintraxApplication.resolveStartupArguments(new String[0], errors::add, () -> {
+                assertFalse(Files.exists(personalProfile));
+                assertFalse(Files.exists(demoProfile));
+                return StartupProfileChoice.Selection.CANCEL;
+            });
+
+            assertNull(arguments);
+            assertTrue(errors.isEmpty());
+            assertFalse(Files.exists(personalProfile));
+            assertFalse(Files.exists(demoProfile));
+        } finally {
+            if (previousUserHome == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", previousUserHome);
+            }
+        }
+    }
+
+    @Test
     void personalFootprintRoutesDirectlyToNormalAndDemoChoiceIsNotRemembered() {
         String[] regularArguments = {"--spring.main.banner-mode=off"};
 
@@ -142,7 +171,7 @@ class PersonalProfileFootprintTest {
             List<String> errors = new ArrayList<>();
             assertNull(FintraxApplication.resolveStartupArguments(new String[]{"--demo"}, errors::add));
             assertEquals(1, errors.size());
-            assertTrue(errors.get(0).contains("could not safely check for personal data"));
+            assertFalse(errors.get(0).isBlank());
         } finally {
             restoreProperty("user.home", previousUserHome);
             restoreProperty("fintrax.storage.path", previousStoragePath);
