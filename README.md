@@ -16,7 +16,7 @@ Packages are unsigned and macOS packages are not notarized. Windows SmartScreen 
 
 Uninstalling the app does not delete Fintrax data or backups.
 
-User guides: [English](docs/user-guide.en.md) · [Deutsch](docs/user-guide.de.md)
+User guides: [English](docs/user-guide/user-guide.en.md) · [Deutsch](docs/user-guide/user-guide.de.md)
 
 [Backup and recovery](docs/backup-recovery.md)
 

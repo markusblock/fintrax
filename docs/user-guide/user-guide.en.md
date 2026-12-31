@@ -42,7 +42,7 @@ Installing, updating, or uninstalling Fintrax does not move or delete your perso
 
 On first launch, choose **Create personal profile** to start your own setup. If you already have a personal profile, Fintrax opens it. Choose **Try Fintrax in demo mode** to explore fictional sample accounts and transactions instead. The demo profile is isolated from your personal data; demo sync is simulated locally and does not contact a bank or use bank credentials. You can also start the demo from **Settings → Demo profile**.
 
-![General settings in the isolated demo profile, with the demo banner visible](images/user-guide/en/01-first-launch.png)
+![General settings in the isolated demo profile, with the demo banner visible](images/en/01-first-launch.png)
 
 ## 2. Configure accounts, import data, and sync
 
@@ -52,7 +52,7 @@ To import existing data, open **Settings → Import & Export → Import Hibiscus
 
 Select an account and choose **Sync**, or choose **Sync All** for eligible accounts. Fintrax connects through FinTS and imports transactions available from your bank. Confirm the account and sync report afterward. In demo mode, sync uses the local simulator and adds fictional transactions only.
 
-![Fictional demo bank accounts with sync controls](images/user-guide/en/02-accounts-sync.png)
+![Fictional demo bank accounts with sync controls](images/en/02-accounts-sync.png)
 
 ## 3. Review and organize transactions
 
@@ -60,7 +60,7 @@ Open **Transactions** to review imported and synced entries. Use account, date, 
 
 Use **Rules** to categorize transactions automatically by matching transaction details and assigning a category and/or labels. Review the rule conditions and actions before saving. Applying rules to existing transactions previews the proposed changes first; inspect the preview before applying. New imports and syncs do not automatically apply rules, so use the review action when you want rules to organize them.
 
-![Fictional transactions organized with categories and labels](images/user-guide/en/03-review-transactions.png)
+![Fictional transactions organized with categories and labels](images/en/03-review-transactions.png)
 
 ## 4. Protect local data and backups
 
@@ -70,4 +70,4 @@ Fintrax maintains a continuous backup mirror and creates a full snapshot at each
 
 App installation, update, and removal do not delete your database or backups. For backup locations, restore steps, and recovery checks, see [Local data backups and recovery](backup-recovery.md).
 
-![Fictional demo profile backup settings](images/user-guide/en/04-protect-data.png)
+![Fictional demo profile backup settings](images/en/04-protect-data.png)

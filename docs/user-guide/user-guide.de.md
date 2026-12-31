@@ -42,7 +42,7 @@ Installation, Aktualisierung oder Deinstallation von Fintrax verschiebt oder lö
 
 Wählen Sie beim ersten Start **Persönliches Profil erstellen**, um Fintrax für sich einzurichten. Wenn bereits ein persönliches Profil vorhanden ist, öffnet Fintrax dieses. Mit **Fintrax im Demomodus ausprobieren** erkunden Sie stattdessen fiktive Beispielkonten und -umsätze. Das Demo-Profil ist von Ihren persönlichen Daten getrennt; die Demo-Synchronisierung läuft lokal simuliert, ohne Bankkontakt und ohne Bankzugangsdaten. Sie können die Demo auch unter **Einstellungen → Demo-Profil** starten.
 
-![Allgemeine Einstellungen im isolierten Demo-Profil mit sichtbarem Demo-Hinweis](images/user-guide/de/01-first-launch.png)
+![Allgemeine Einstellungen im isolierten Demo-Profil mit sichtbarem Demo-Hinweis](images/de/01-first-launch.png)
 
 ## 2. Konten einrichten, Daten importieren und synchronisieren
 
@@ -52,7 +52,7 @@ Zum Import vorhandener Daten öffnen Sie **Einstellungen → Import und Export �
 
 Wählen Sie ein Konto und anschließend **Synchronisieren** oder wählen Sie **Alle synchronisieren** für geeignete Konten. Fintrax verbindet sich über FinTS und importiert die bei Ihrer Bank verfügbaren Transaktionen. Prüfen Sie anschließend das Konto und den Synchronisierungsbericht. Im Demomodus nutzt die Synchronisierung einen lokalen Simulator und fügt ausschließlich fiktive Umsätze hinzu.
 
-![Fiktive Demo-Bankkonten mit Synchronisierungsaktionen](images/user-guide/de/02-accounts-sync.png)
+![Fiktive Demo-Bankkonten mit Synchronisierungsaktionen](images/de/02-accounts-sync.png)
 
 ## 3. Transaktionen prüfen und organisieren
 
@@ -60,7 +60,7 @@ Wählen Sie ein Konto und anschließend **Synchronisieren** oder wählen Sie **A
 
 Mit **Regeln** ordnen Sie Transaktionen anhand passender Details automatisch einer Kategorie und/oder Labels zu. Prüfen Sie Bedingungen und Aktionen vor dem Speichern. Beim Anwenden auf bestehende Transaktionen sehen Sie zuerst eine Vorschau der vorgeschlagenen Änderungen. Prüfen Sie diese, bevor Sie sie übernehmen. Neue Importe und Synchronisierungen wenden Regeln nicht automatisch an; nutzen Sie die Prüf- und Anwendefunktion, wenn Regeln sie organisieren sollen.
 
-![Fiktive Transaktionen mit Kategorien und Labels](images/user-guide/de/03-review-transactions.png)
+![Fiktive Transaktionen mit Kategorien und Labels](images/de/03-review-transactions.png)
 
 ## 4. Lokale Daten und Sicherungen schützen
 
@@ -70,4 +70,4 @@ Fintrax pflegt eine fortlaufende Sicherungskopie und erstellt bei jedem Start ei
 
 Installation, Aktualisierung und Deinstallation der App löschen weder Datenbank noch Sicherungen. Speicherorte, Wiederherstellung und Prüfschritte finden Sie unter [Lokale Datensicherungen und Wiederherstellung](backup-recovery.md).
 
-![Sicherungseinstellungen im fiktiven Demo-Profil](images/user-guide/de/04-protect-data.png)
+![Sicherungseinstellungen im fiktiven Demo-Profil](images/de/04-protect-data.png)
