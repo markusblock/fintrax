@@ -68,6 +68,14 @@ Standardmäßig liegen die Datenbank unter `~/.fintrax/data`, Sicherungen unter 
 
 Fintrax pflegt eine fortlaufende Sicherungskopie und erstellt bei jedem Start einen vollständigen Snapshot. Die 30 neuesten abgeschlossenen Snapshots bleiben erhalten. Der Standard-Sicherungsordner liegt auf derselben Festplatte wie Ihre Datenbank. Wählen Sie zum Schutz vor einem Festplattenausfall ein anderes Laufwerk oder einen anderen Speicherort. Kopieren Sie aktive Speicherordner nicht, während Fintrax läuft.
 
-Installation, Aktualisierung und Deinstallation der App löschen weder Datenbank noch Sicherungen. Speicherorte, Wiederherstellung und Prüfschritte finden Sie unter [Lokale Datensicherungen und Wiederherstellung](backup-recovery.md).
+Installation, Aktualisierung und Deinstallation der App löschen weder Datenbank noch Sicherungen.
+
+### Daten aus einer vollständigen Sicherung wiederherstellen
+
+Kann Fintrax Ihre Daten nicht öffnen, erscheint beim Start ein Fehlerdialog. Wählen Sie **Sicherung wiederherstellen...** und anschließend eine abgeschlossene vollständige Sicherung. Fintrax kopiert sie in einen separaten Ordner und überprüft die Kopie, bevor sie aktiviert wird. Die Erfolgsmeldung zeigt, wo der vorherige Datenspeicher und die fortlaufende Sicherungskopie aufbewahrt wurden.
+
+Prüfen Sie Ihre wiederhergestellten Konten und Umsätze, bevor Sie eines der aufbewahrten Verzeichnisse löschen. Behalten Sie beide, bis Sie mit den wiederhergestellten Daten zufrieden sind. Werden keine Sicherungen angezeigt, wählen Sie **Sicherungsordner ändern...**, wählen Sie den Ordner mit Ihren Sicherungen, starten Sie Fintrax neu und versuchen Sie es erneut. Kopieren oder ersetzen Sie niemals den aktiven Datenspeicher, während Fintrax läuft.
+
+Manuelle Wiederherstellungs- und Prüfschritte finden Sie in der [ausführlichen Anleitung zu Sicherungen und Wiederherstellung](../backup-recovery.md) (Englisch).
 
 ![Sicherungseinstellungen im fiktiven Demo-Profil](images/de/04-protect-data.png)

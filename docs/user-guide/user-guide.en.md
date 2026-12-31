@@ -68,6 +68,14 @@ By default, Fintrax stores your database in `~/.fintrax/data`, backups in `~/.fi
 
 Fintrax maintains a continuous backup mirror and creates a full snapshot at each launch, retaining the 30 newest completed snapshots. The default backup folder is on the same disk as your data; choose another disk or storage location to protect against disk failure. Do not copy live storage folders while Fintrax is running.
 
-App installation, update, and removal do not delete your database or backups. For backup locations, restore steps, and recovery checks, see [Local data backups and recovery](backup-recovery.md).
+App installation, update, and removal do not delete your database or backups.
+
+### Restore data from a full backup
+
+If Fintrax cannot open your data, a storage error appears at startup. Select **Restore backup...**, then choose a completed full backup. Fintrax copies it to a separate location and validates the copy before making it active. The success message shows where the previous data and continuous mirror were preserved.
+
+Check your restored accounts and transactions before deleting either preserved folder. Keep both until you are satisfied with the restored data. If no backups are listed, select **Change backup folder...**, choose the folder containing your backups, restart Fintrax, and try again. Never copy or replace active storage while Fintrax is running.
+
+For manual recovery and restore-testing instructions, see the [detailed backup and recovery reference](../backup-recovery.md) (English).
 
 ![Fictional demo profile backup settings](images/en/04-protect-data.png)
