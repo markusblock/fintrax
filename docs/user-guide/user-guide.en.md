@@ -74,8 +74,8 @@ App installation, update, and removal do not delete your database or backups.
 
 If Fintrax cannot open your data, a storage error appears at startup. Select **Restore backup...**, then choose a completed full backup. Fintrax copies it to a separate location and validates the copy before making it active. The success message shows where the previous data and continuous mirror were preserved.
 
-Check your restored accounts and transactions before deleting either preserved folder. Keep both until you are satisfied with the restored data. If no backups are listed, select **Change backup folder...**, choose the folder containing your backups, restart Fintrax, and try again. Never copy or replace active storage while Fintrax is running.
+Check your restored accounts and transactions before deleting either preserved folder. The previous data folder is the original storage that Fintrax could not open; it is kept for troubleshooting and is not used after restore. The archived continuous mirror may contain changes newer than the selected backup. Keep both folders until you have verified the restored data and no longer need anything from the archives. Then you may delete the archived folders shown in the success message. Never delete the active data folder or current `continuous` mirror, and never copy or replace active storage while Fintrax is running.
 
-For manual recovery and restore-testing instructions, see the [detailed backup and recovery reference](../backup-recovery.md) (English).
+If no backups are listed, select **Change backup folder...**, choose the folder containing your backups, restart Fintrax, and try again.
 
 ![Fictional demo profile backup settings](images/en/04-protect-data.png)

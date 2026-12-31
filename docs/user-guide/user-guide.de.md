@@ -74,8 +74,8 @@ Installation, Aktualisierung und Deinstallation der App löschen weder Datenbank
 
 Kann Fintrax Ihre Daten nicht öffnen, erscheint beim Start ein Fehlerdialog. Wählen Sie **Sicherung wiederherstellen...** und anschließend eine abgeschlossene vollständige Sicherung. Fintrax kopiert sie in einen separaten Ordner und überprüft die Kopie, bevor sie aktiviert wird. Die Erfolgsmeldung zeigt, wo der vorherige Datenspeicher und die fortlaufende Sicherungskopie aufbewahrt wurden.
 
-Prüfen Sie Ihre wiederhergestellten Konten und Umsätze, bevor Sie eines der aufbewahrten Verzeichnisse löschen. Behalten Sie beide, bis Sie mit den wiederhergestellten Daten zufrieden sind. Werden keine Sicherungen angezeigt, wählen Sie **Sicherungsordner ändern...**, wählen Sie den Ordner mit Ihren Sicherungen, starten Sie Fintrax neu und versuchen Sie es erneut. Kopieren oder ersetzen Sie niemals den aktiven Datenspeicher, während Fintrax läuft.
+Prüfen Sie Ihre wiederhergestellten Konten und Umsätze, bevor Sie eines der aufbewahrten Verzeichnisse löschen. Der vorherige Datenordner enthält den ursprünglichen Datenspeicher, den Fintrax nicht öffnen konnte; er bleibt zur Fehleranalyse erhalten und wird nach der Wiederherstellung nicht verwendet. Der archivierte kontinuierliche Spiegel kann Änderungen enthalten, die neuer als die gewählte Sicherung sind. Behalten Sie beide Ordner, bis Sie die wiederhergestellten Daten geprüft haben und nichts mehr aus den Archiven benötigen. Danach können Sie die in der Erfolgsmeldung angezeigten archivierten Ordner löschen. Löschen Sie niemals den aktiven Datenordner oder den aktuellen Ordner `continuous`, und kopieren oder ersetzen Sie den aktiven Datenspeicher nicht, während Fintrax läuft.
 
-Manuelle Wiederherstellungs- und Prüfschritte finden Sie in der [ausführlichen Anleitung zu Sicherungen und Wiederherstellung](../backup-recovery.md) (Englisch).
+Werden keine Sicherungen angezeigt, wählen Sie **Sicherungsordner ändern...**, wählen Sie den Ordner mit Ihren Sicherungen, starten Sie Fintrax neu und versuchen Sie es erneut.
 
 ![Sicherungseinstellungen im fiktiven Demo-Profil](images/de/04-protect-data.png)
